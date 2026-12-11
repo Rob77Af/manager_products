@@ -1,0 +1,291 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { Check, FileText, Plus, Trash2 } from "lucide-react";
+import type { BlogPost, Project } from "@/db/schema";
+import {
+  deleteBlogPostAction,
+  saveBlogPostAction,
+  updateBlogStatusAction,
+} from "@/app/actions/blog";
+
+interface BlogManagerProps {
+  projects: Project[];
+  initialPosts: BlogPost[];
+}
+
+export function BlogManager({ projects, initialPosts }: BlogManagerProps) {
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id ?? "");
+  const [editingId, setEditingId] = useState<string | undefined>(undefined);
+  const [title, setTitle] = useState("");
+  const [slug, setSlug] = useState("");
+  const [deck, setDeck] = useState("");
+  const [category, setCategory] = useState("Editorial F1");
+  const [authorName, setAuthorName] = useState("TS1 Editorial");
+  const [coverImageUrl, setCoverImageUrl] = useState("");
+  const [contentMd, setContentMd] = useState("");
+  const [status, setStatus] = useState<"pending_review" | "draft" | "published" | "archived">(
+    "draft"
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  const filteredPosts = selectedProjectId
+    ? initialPosts.filter((p) => p.projectId === selectedProjectId)
+    : initialPosts;
+
+  function resetForm() {
+    setEditingId(undefined);
+    setTitle("");
+    setSlug("");
+    setDeck("");
+    setContentMd("");
+    setCoverImageUrl("");
+    setStatus("draft");
+  }
+
+  function loadPost(post: BlogPost) {
+    setEditingId(post.id);
+    setSelectedProjectId(post.projectId);
+    setTitle(post.title);
+    setSlug(post.slug);
+    setDeck(post.deck);
+    setCategory(post.category);
+    setAuthorName(post.authorName);
+    setCoverImageUrl(post.coverImageUrl);
+    setContentMd(post.contentMd);
+    setStatus(post.status);
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedProjectId) return;
+    setError(null);
+    startTransition(async () => {
+      const res = await saveBlogPostAction({
+        id: editingId,
+        projectId: selectedProjectId,
+        title,
+        slug: slug || undefined,
+        deck,
+        category,
+        authorName,
+        coverImageUrl,
+        contentMd,
+        status,
+      });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      resetForm();
+    });
+  }
+
+  if (projects.length === 0) {
+    return (
+      <div className="rounded-xl border border-dashed border-zinc-800 p-8 text-center text-sm text-zinc-400">
+        Cadastre pelo menos um projeto em <strong>Projetos</strong> antes de gerenciar o Blog.
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <label className="text-sm text-zinc-400">Projeto:</label>
+          <select
+            value={selectedProjectId}
+            onChange={(e) => setSelectedProjectId(e.target.value)}
+            className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100"
+          >
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} ({p.slug})
+              </option>
+            ))}
+          </select>
+        </div>
+        {error && <p className="text-sm text-red-400">{error}</p>}
+      </div>
+
+      <form
+        onSubmit={handleSubmit}
+        className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 space-y-4"
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold flex items-center gap-2">
+            <Plus className="h-4 w-4 text-indigo-400" />
+            {editingId ? "Editar Matéria" : "Nova Matéria"}
+          </h2>
+          {editingId && (
+            <button
+              type="button"
+              onClick={resetForm}
+              className="text-xs text-zinc-400 hover:text-zinc-200 cursor-pointer"
+            >
+              Cancelar edição
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <input
+            type="text"
+            required
+            placeholder="Título da matéria"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+          />
+          <input
+            type="text"
+            placeholder="Slug (opcional, gerado automaticamente)"
+            value={slug}
+            onChange={(e) => setSlug(e.target.value)}
+            className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+          />
+          <input
+            type="text"
+            placeholder="Categoria (ex: Editorial F1)"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+          />
+          <div className="flex gap-2">
+            <input
+              type="text"
+              placeholder="Autor"
+              value={authorName}
+              onChange={(e) => setAuthorName(e.target.value)}
+              className="flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+            />
+            <select
+              value={status}
+              onChange={(e) =>
+                setStatus(e.target.value as "pending_review" | "draft" | "published" | "archived")
+              }
+              className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+            >
+              <option value="draft">Rascunho</option>
+              <option value="pending_review">Em revisão</option>
+              <option value="published">Publicado</option>
+              <option value="archived">Arquivado</option>
+            </select>
+          </div>
+        </div>
+
+        <input
+          type="text"
+          placeholder="Subtítulo / Deck (resumo curto)"
+          value={deck}
+          onChange={(e) => setDeck(e.target.value)}
+          className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+        />
+
+        <input
+          type="text"
+          placeholder="URL da imagem de capa (opcional)"
+          value={coverImageUrl}
+          onChange={(e) => setCoverImageUrl(e.target.value)}
+          className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+        />
+
+        <textarea
+          rows={6}
+          placeholder="Conteúdo em Markdown..."
+          value={contentMd}
+          onChange={(e) => setContentMd(e.target.value)}
+          className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 font-mono"
+        />
+
+        <button
+          type="submit"
+          disabled={isPending}
+          className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50 cursor-pointer"
+        >
+          {editingId ? "Salvar Alterações" : "Criar Matéria"}
+        </button>
+      </form>
+
+      <section className="space-y-3">
+        <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">
+          Matérias ({filteredPosts.length})
+        </h3>
+        {filteredPosts.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-zinc-800 p-8 text-center text-sm text-zinc-400">
+            Nenhuma matéria cadastrada para este projeto ainda.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {filteredPosts.map((post) => (
+              <div
+                key={post.id}
+                className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 flex items-center justify-between gap-4"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <FileText className="h-4 w-4 text-indigo-400 shrink-0" />
+                    <button
+                      type="button"
+                      onClick={() => loadPost(post)}
+                      className="text-sm font-medium text-zinc-100 hover:text-indigo-300 text-left truncate cursor-pointer"
+                    >
+                      {post.title}
+                    </button>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] uppercase font-medium ${
+                        post.status === "published"
+                          ? "bg-emerald-500/15 text-emerald-300"
+                          : post.status === "pending_review"
+                            ? "bg-amber-500/15 text-amber-300"
+                            : "bg-zinc-700/40 text-zinc-300"
+                      }`}
+                    >
+                      {post.status}
+                    </span>
+                  </div>
+                  <p className="text-xs text-zinc-400 mt-1 truncate">
+                    /{post.slug} · {post.category} · {post.authorName}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {post.status !== "published" && (
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() =>
+                        startTransition(() => {
+                          void updateBlogStatusAction(post.id, "published");
+                        })
+                      }
+                      className="rounded-lg bg-emerald-600/20 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-600/30 flex items-center gap-1 cursor-pointer"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      Publicar
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() =>
+                      startTransition(() => {
+                        void deleteBlogPostAction(post.id);
+                      })
+                    }
+                    className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-800 hover:text-red-400 cursor-pointer"
+                    title="Excluir matéria"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

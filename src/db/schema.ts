@@ -8,6 +8,7 @@ import {
   integer,
   pgEnum,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 export const projectStatusEnum = pgEnum("project_status", [
@@ -40,6 +41,19 @@ export const curationChannelEnum = pgEnum("curation_channel", [
   "youtube",
   "social",
   "other",
+]);
+
+export const blogPostStatusEnum = pgEnum("blog_post_status", [
+  "pending_review",
+  "draft",
+  "published",
+  "archived",
+]);
+
+export const triageStatusEnum = pgEnum("triage_status", [
+  "inbox",
+  "promoted",
+  "dismissed",
 ]);
 
 export const projects = pgTable(
@@ -148,6 +162,67 @@ export const curatedItems = pgTable(
   ]
 );
 
+export const blogPosts = pgTable(
+  "blog_posts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    title: text("title").notNull(),
+    deck: text("deck").notNull().default(""),
+    contentMd: text("content_md").notNull().default(""),
+    metaDescription: text("meta_description").notNull().default(""),
+    primaryKeyword: text("primary_keyword").notNull().default(""),
+    secondaryKeywords: text("secondary_keywords").array().notNull().default([]),
+    category: text("category").notNull().default("Editorial"),
+    coverImageUrl: text("cover_image_url").notNull().default(""),
+    authorName: text("author_name").notNull().default("Editorial"),
+    status: blogPostStatusEnum("status").notNull().default("draft"),
+    sourceType: text("source_type").notNull().default("manual"),
+    sourceClipping: text("source_clipping").notNull().default(""),
+    sources: jsonb("sources")
+      .$type<Array<{ label: string; url: string }>>()
+      .notNull()
+      .default([]),
+    socialSnippets: jsonb("social_snippets")
+      .$type<{ x?: string; newsletter?: string }>()
+      .notNull()
+      .default({}),
+    reviewedBy: text("reviewed_by"),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("blog_posts_project_slug_uidx").on(table.projectId, table.slug),
+    index("blog_posts_project_status_idx").on(table.projectId, table.status),
+  ]
+);
+
+export const roadmapTriage = pgTable(
+  "roadmap_triage",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    notes: text("notes"),
+    priority: taskPriorityEnum("priority").notNull().default("medium"),
+    status: triageStatusEnum("status").notNull().default("inbox"),
+    promotedTaskId: uuid("promoted_task_id").references(() => tasks.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("roadmap_triage_project_status_idx").on(table.projectId, table.status),
+  ]
+);
+
 export type Project = typeof projects.$inferSelect;
 export type NewProject = typeof projects.$inferInsert;
 export type ApiKey = typeof apiKeys.$inferSelect;
@@ -158,3 +233,7 @@ export type Task = typeof tasks.$inferSelect;
 export type NewTask = typeof tasks.$inferInsert;
 export type CuratedItem = typeof curatedItems.$inferSelect;
 export type NewCuratedItem = typeof curatedItems.$inferInsert;
+export type BlogPost = typeof blogPosts.$inferSelect;
+export type NewBlogPost = typeof blogPosts.$inferInsert;
+export type RoadmapTriageItem = typeof roadmapTriage.$inferSelect;
+export type NewRoadmapTriageItem = typeof roadmapTriage.$inferInsert;

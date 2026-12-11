@@ -5,6 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   FolderKanban,
+  ListTodo,
+  FileText,
   KeyRound,
   ScrollText,
   LogOut,
@@ -14,6 +16,8 @@ import {
 const navItems = [
   { href: "/", label: "Visão Geral", icon: LayoutDashboard },
   { href: "/projects", label: "Projetos", icon: FolderKanban },
+  { href: "/roadmap", label: "Roadmap & Triagem", icon: ListTodo },
+  { href: "/blog", label: "Blog & CMS", icon: FileText },
   { href: "/api-keys", label: "API Keys", icon: KeyRound },
   { href: "/logs", label: "Logs & Eventos", icon: ScrollText },
 ];
