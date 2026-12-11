@@ -297,6 +297,33 @@ export const blogReports = pgTable(
   ]
 );
 
+export const workAgendaEntries = pgTable(
+  "work_agenda_entries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    workDate: text("work_date").notNull(), // YYYY-MM-DD
+    title: text("title").notNull(),
+    summary: text("summary").notNull().default(""),
+    commits: jsonb("commits")
+      .$type<Array<{ hash: string; message: string }>>()
+      .notNull()
+      .default([]),
+    commitsCount: integer("commits_count").notNull().default(0),
+    gitStatus: text("git_status").notNull().default("clean"),
+    notes: text("notes").notNull().default(""),
+    source: text("source").notNull().default("manual"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("work_agenda_project_date_uidx").on(table.projectId, table.workDate),
+    index("work_agenda_work_date_idx").on(table.workDate),
+  ]
+);
+
 export type Project = typeof projects.$inferSelect;
 export type NewProject = typeof projects.$inferInsert;
 export type ApiKey = typeof apiKeys.$inferSelect;
@@ -315,3 +342,5 @@ export type SocialPost = typeof socialPosts.$inferSelect;
 export type NewSocialPost = typeof socialPosts.$inferInsert;
 export type BlogReport = typeof blogReports.$inferSelect;
 export type NewBlogReport = typeof blogReports.$inferInsert;
+export type WorkAgendaEntry = typeof workAgendaEntries.$inferSelect;
+export type NewWorkAgendaEntry = typeof workAgendaEntries.$inferInsert;
