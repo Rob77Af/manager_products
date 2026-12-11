@@ -3,6 +3,8 @@ import { getDb, isDatabaseConfigured } from "@/db";
 import { projects, roadmapTriage, tasks } from "@/db/schema";
 import { RoadmapManager } from "@/components/roadmap-manager";
 
+export const dynamic = "force-dynamic";
+
 export default async function RoadmapPage() {
   if (!isDatabaseConfigured()) {
     return (

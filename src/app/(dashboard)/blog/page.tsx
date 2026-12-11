@@ -3,6 +3,8 @@ import { getDb, isDatabaseConfigured } from "@/db";
 import { blogPosts, projects } from "@/db/schema";
 import { BlogManager } from "@/components/blog-manager";
 
+export const dynamic = "force-dynamic";
+
 export default async function BlogPage() {
   if (!isDatabaseConfigured()) {
     return (
