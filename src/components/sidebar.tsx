@@ -45,7 +45,9 @@ export function Sidebar() {
             <Server className="h-4 w-4" />
           </div>
           <div>
-            <p className="text-sm font-bold text-zinc-100 leading-tight">manager_products</p>
+            <p className="text-sm font-bold text-zinc-100 leading-tight logo-shadow">
+              manager_products
+            </p>
             <p className="text-[11px] text-zinc-400 leading-tight">Admin &amp; API Hub</p>
           </div>
         </Link>
@@ -82,7 +84,7 @@ export function Sidebar() {
                 <Server className="h-5 w-5" />
               </div>
               <div>
-                <p className="text-sm font-bold text-zinc-100">manager_products</p>
+                <p className="text-sm font-bold text-zinc-100 logo-shadow">manager_products</p>
                 <p className="text-xs text-zinc-400">Admin &amp; API Hub</p>
               </div>
             </div>

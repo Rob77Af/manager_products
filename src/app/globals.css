@@ -24,3 +24,23 @@ body {
   color: var(--foreground);
   font-family: var(--font-play), sans-serif;
 }
+
+/* Caixas, boxes, containers e controles com cantos retos (border-radius: 0) */
+section,
+article,
+aside,
+header,
+form,
+input,
+select,
+textarea,
+button,
+[class*="rounded-"] {
+  border-radius: 0 !important;
+}
+
+.logo-shadow {
+  text-shadow:
+    2px 3px 0 rgba(0, 0, 0, 0.95),
+    5px 7px 14px rgba(0, 0, 0, 0.8);
+}
