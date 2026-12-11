@@ -26,7 +26,7 @@ jobs:
           if [ -n "$TOPIC" ]; then
             BODY=$(jq -n --arg topic "$TOPIC" '{topic: $topic}')
           fi
-          curl -fsS -X POST "${BASE_URL}/api/v1/projects/ts1/blog/automate" \
+          curl -fsS -X POST "${BASE_URL}/api/v1/projects/ts1fantasy/blog/automate" \
             -H "Authorization: Bearer ${CRON_SECRET}" \
             -H "Content-Type: application/json" \
             -d "$BODY"
