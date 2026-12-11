@@ -2,8 +2,8 @@ name: F1 Blog Automation (2x Daily)
 
 on:
   schedule:
-    # 09:00 e 19:00 Horário de Brasília (UTC-3)
-    - cron: "0 12,22 * * *"
+    # 08:00 e 18:00 CET Europa (07:00 e 17:00 UTC | 04:00 e 14:00 Brasília)
+    - cron: "0 7,17 * * *"
   workflow_dispatch:
     inputs:
       topic:
