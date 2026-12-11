@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Check, FileText, Plus, Trash2 } from "lucide-react";
+import { Check, FileText, Plus, Sparkles, Trash2 } from "lucide-react";
 import type { BlogPost, Project } from "@/db/schema";
 import {
   deleteBlogPostAction,
+  runBlogAutomationAction,
   saveBlogPostAction,
   updateBlogStatusAction,
 } from "@/app/actions/blog";
@@ -28,6 +29,8 @@ export function BlogManager({ projects, initialPosts }: BlogManagerProps) {
     "draft"
   );
   const [error, setError] = useState<string | null>(null);
+  const [automationTopic, setAutomationTopic] = useState("");
+  const [automationNotice, setAutomationNotice] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const filteredPosts = selectedProjectId
@@ -82,6 +85,21 @@ export function BlogManager({ projects, initialPosts }: BlogManagerProps) {
     });
   }
 
+  function handleRunAutomation() {
+    if (!selectedProjectId) return;
+    setError(null);
+    setAutomationNotice(null);
+    startTransition(async () => {
+      const res = await runBlogAutomationAction(selectedProjectId, automationTopic || undefined);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setAutomationTopic("");
+      setAutomationNotice(res.summary);
+    });
+  }
+
   if (projects.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-zinc-800 p-8 text-center text-sm text-zinc-400">
@@ -109,6 +127,41 @@ export function BlogManager({ projects, initialPosts }: BlogManagerProps) {
         </div>
         {error && <p className="text-sm text-red-400">{error}</p>}
       </div>
+
+      <section className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold flex items-center gap-2 text-indigo-200">
+              <Sparkles className="h-4 w-4 text-indigo-400" />
+              Automação de Conteúdo F1 (Site Oficial + Equipes + Portais)
+            </h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Coleta notícias recentes do Formula1.com, canais oficiais das equipes, Motorsport, Autosport, BBC, Sky Sports e The Race, gerando uma matéria em revisão.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <input
+            type="text"
+            placeholder="Foco editorial opcional (ex: GP da Austrália, Ferrari, regulamento 2026)"
+            value={automationTopic}
+            onChange={(e) => setAutomationTopic(e.target.value)}
+            className="flex-1 min-w-[240px] rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+          />
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={handleRunAutomation}
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+          >
+            <Sparkles className="h-4 w-4" />
+            {isPending ? "Coletando & Gerando..." : "Pesquisar Fontes & Gerar Matéria"}
+          </button>
+        </div>
+        {automationNotice && (
+          <p className="text-xs text-emerald-300">{automationNotice}</p>
+        )}
+      </section>
 
       <form
         onSubmit={handleSubmit}

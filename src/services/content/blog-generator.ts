@@ -1,0 +1,195 @@
+import type { ClippingItem } from "./f1-clipping";
+
+export interface GeneratedBlogDraft {
+  title: string;
+  slug: string;
+  deck: string;
+  contentMd: string;
+  metaDescription: string;
+  primaryKeyword: string;
+  secondaryKeywords: string[];
+  category: string;
+  coverImageUrl: string;
+  sources: Array<{ label: string; url: string }>;
+  socialSnippets: { x?: string; newsletter?: string };
+  usedAi: boolean;
+}
+
+function slugify(input: string): string {
+  return input
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 90);
+}
+
+function buildDeterministicDraft(items: ClippingItem[], topic?: string): GeneratedBlogDraft {
+  const dateLabel = new Date().toLocaleDateString("pt-BR", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  });
+  const top = items.slice(0, 6);
+  const official = top.filter((i) => i.sourceTier === "official_f1");
+  const teams = top.filter((i) => i.sourceTier === "team_official");
+  const portals = top.filter((i) => i.sourceTier === "specialist_portal");
+
+  const headline = topic?.trim()
+    ? `Briefing de Paddock: ${topic.trim()} (${dateLabel})`
+    : `Briefing de Paddock F1 — Principais Destaques de ${dateLabel}`;
+
+  const sections: string[] = [];
+  sections.push(
+    `Resumo editorial compilado automaticamente a partir do site oficial da Fórmula 1, canais oficiais das equipes e portais especializados.`
+  );
+
+  if (official.length > 0) {
+    sections.push(`## Destaques Oficiais da F1\n`);
+    for (const item of official) {
+      sections.push(
+        `### ${item.title}\n${item.summary || "Atualização publicada no portal oficial da Fórmula 1."}\n\n[Ler na fonte oficial](${item.link})\n`
+      );
+    }
+  }
+
+  if (teams.length > 0) {
+    sections.push(`## Bastidores das Equipes\n`);
+    for (const item of teams) {
+      sections.push(
+        `- **${item.sourceName}:** [${item.title}](${item.link})${item.summary ? ` — ${item.summary}` : ""}`
+      );
+    }
+  }
+
+  if (portals.length > 0) {
+    sections.push(`## Giro pelos Portais Especializados\n`);
+    for (const item of portals) {
+      sections.push(
+        `- **${item.sourceName}:** [${item.title}](${item.link})${item.summary ? ` — ${item.summary}` : ""}`
+      );
+    }
+  }
+
+  const coverImageUrl = top.find((i) => i.imageUrl)?.imageUrl ?? "";
+  const sources = top.map((i) => ({ label: `${i.sourceName}: ${i.title}`, url: i.link }));
+
+  return {
+    title: headline,
+    slug: `${slugify(headline)}-${Date.now().toString().slice(-4)}`,
+    deck: `Compilação automatizada com ${top.length} notícias recentes do paddock da Fórmula 1.`,
+    contentMd: sections.join("\n\n"),
+    metaDescription: `Resumo editorial de Fórmula 1 (${dateLabel}) com notícias oficiais da F1, equipes e portais especializados.`,
+    primaryKeyword: "Formula 1",
+    secondaryKeywords: ["F1", "Paddock", "Notícias F1", "Editorial F1"],
+    category: "Editorial F1",
+    coverImageUrl,
+    sources,
+    socialSnippets: {
+      x: `Briefing de Paddock no ar: ${top[0]?.title ?? "Principais novidades da F1 hoje"}. Confira a curadoria completa.`,
+      newsletter: `Confira os principais destaques do paddock da F1 coletados hoje (${dateLabel}).`,
+    },
+    usedAi: false,
+  };
+}
+
+export async function generateBlogDraftFromClipping(
+  items: ClippingItem[],
+  topic?: string
+): Promise<GeneratedBlogDraft> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey || items.length === 0) {
+    return buildDeterministicDraft(items, topic);
+  }
+
+  const top = items.slice(0, 8);
+  const clippingText = top
+    .map(
+      (item, idx) =>
+        `[${idx + 1}] (${item.sourceName} | ${item.sourceTier}) ${item.title}\nResumo: ${item.summary}\nURL: ${item.link}`
+    )
+    .join("\n\n");
+
+  const prompt = [
+    "Você é um editor-chefe de Fórmula 1 escrevendo em Português do Brasil em estilo jornalístico direto e analítico.",
+    "Com base EXCLUSIVAMENTE no clipping real abaixo (não invente números, tempos ou citações que não estejam no clipping), produza um JSON válido com as chaves:",
+    '{"title": string, "deck": string, "content_md": string, "meta_description": string, "primary_keyword": string, "secondary_keywords": string[], "category": string, "social_x": string, "social_newsletter": string}',
+    topic?.trim() ? `Foco editorial solicitado: ${topic.trim()}` : "",
+    "Clipping coletado:\n" + clippingText,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            temperature: 0.4,
+          },
+        }),
+      }
+    );
+
+    if (!res.ok) {
+      return buildDeterministicDraft(items, topic);
+    }
+
+    const data = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) {
+      return buildDeterministicDraft(items, topic);
+    }
+
+    const parsed = JSON.parse(rawText) as {
+      title?: string;
+      deck?: string;
+      content_md?: string;
+      meta_description?: string;
+      primary_keyword?: string;
+      secondary_keywords?: string[];
+      category?: string;
+      social_x?: string;
+      social_newsletter?: string;
+    };
+
+    if (!parsed.title || !parsed.content_md) {
+      return buildDeterministicDraft(items, topic);
+    }
+
+    const coverImageUrl = top.find((i) => i.imageUrl)?.imageUrl ?? "";
+    const sources = top.map((i) => ({ label: `${i.sourceName}: ${i.title}`, url: i.link }));
+
+    return {
+      title: parsed.title.trim().slice(0, 220),
+      slug: `${slugify(parsed.title)}-${Date.now().toString().slice(-4)}`,
+      deck: (parsed.deck ?? "").trim().slice(0, 500),
+      contentMd: parsed.content_md.trim(),
+      metaDescription: (parsed.meta_description ?? "").trim().slice(0, 320),
+      primaryKeyword: (parsed.primary_keyword ?? "Formula 1").trim().slice(0, 120),
+      secondaryKeywords: Array.isArray(parsed.secondary_keywords)
+        ? parsed.secondary_keywords.filter((s) => typeof s === "string").slice(0, 10)
+        : ["Formula 1", "F1"],
+      category: (parsed.category ?? "Editorial F1").trim().slice(0, 80),
+      coverImageUrl,
+      sources,
+      socialSnippets: {
+        ...(parsed.social_x ? { x: parsed.social_x.trim().slice(0, 280) } : {}),
+        ...(parsed.social_newsletter
+          ? { newsletter: parsed.social_newsletter.trim().slice(0, 600) }
+          : {}),
+      },
+      usedAi: true,
+    };
+  } catch {
+    return buildDeterministicDraft(items, topic);
+  }
+}

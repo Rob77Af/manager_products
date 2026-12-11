@@ -5,6 +5,8 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { auditLogs, blogPosts } from "@/db/schema";
+import { collectF1Clipping } from "@/services/content/f1-clipping";
+import { generateBlogDraftFromClipping } from "@/services/content/blog-generator";
 
 function slugify(input: string): string {
   return input
@@ -151,4 +153,77 @@ export async function deleteBlogPostAction(postId: string) {
   await db.delete(blogPosts).where(eq(blogPosts.id, postId));
   revalidatePath("/blog");
   return { ok: true as const };
+}
+
+export async function runBlogAutomationAction(projectId: string, topic?: string) {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+  if (!projectId) {
+    return { ok: false as const, error: "Selecione um projeto." };
+  }
+
+  try {
+    const clipping = await collectF1Clipping(20);
+    if (clipping.items.length === 0) {
+      return {
+        ok: false as const,
+        error: "Não foi possível coletar notícias das fontes F1 agora. Tente novamente.",
+      };
+    }
+
+    const draft = await generateBlogDraftFromClipping(clipping.items, topic);
+    const db = getDb();
+    const now = new Date();
+
+    const [created] = await db
+      .insert(blogPosts)
+      .values({
+        projectId,
+        slug: draft.slug,
+        title: draft.title,
+        deck: draft.deck,
+        contentMd: draft.contentMd,
+        metaDescription: draft.metaDescription,
+        primaryKeyword: draft.primaryKeyword,
+        secondaryKeywords: draft.secondaryKeywords,
+        category: draft.category,
+        coverImageUrl: draft.coverImageUrl,
+        authorName: draft.usedAi ? "TS1 Editorial (IA)" : "TS1 Clipping Automático",
+        status: "pending_review",
+        sourceType: "automation",
+        sourceClipping: `${clipping.sourcesSucceeded}/${clipping.sourcesChecked} fontes (${clipping.items.length} itens)`,
+        sources: draft.sources,
+        socialSnippets: draft.socialSnippets,
+        updatedAt: now,
+      })
+      .returning();
+
+    await db.insert(auditLogs).values({
+      projectId,
+      source: "admin",
+      action: "blog_automation_generated",
+      status: "ok",
+      payload: {
+        postId: created.id,
+        slug: created.slug,
+        usedAi: draft.usedAi,
+        sourcesSucceeded: clipping.sourcesSucceeded,
+        itemsCollected: clipping.items.length,
+      },
+    });
+
+    revalidatePath("/blog");
+    revalidatePath("/");
+    return {
+      ok: true as const,
+      post: created,
+      summary: `Matéria gerada em revisão (${draft.usedAi ? "Gemini IA" : "Briefing de Clipping"}) a partir de ${clipping.items.length} itens em ${clipping.sourcesSucceeded}/${clipping.sourcesChecked} fontes.`,
+    };
+  } catch (err) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Erro ao executar automação de conteúdo.",
+    };
+  }
 }
