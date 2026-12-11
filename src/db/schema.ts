@@ -1,0 +1,160 @@
+import {
+  pgTable,
+  uuid,
+  text,
+  boolean,
+  timestamp,
+  jsonb,
+  integer,
+  pgEnum,
+  index,
+} from "drizzle-orm/pg-core";
+
+export const projectStatusEnum = pgEnum("project_status", [
+  "online",
+  "offline",
+  "degraded",
+  "unknown",
+]);
+
+export const auditSourceEnum = pgEnum("audit_source", [
+  "admin",
+  "api",
+  "connector",
+]);
+
+export const taskPriorityEnum = pgEnum("task_priority", [
+  "low",
+  "medium",
+  "high",
+]);
+
+export const taskStatusEnum = pgEnum("task_status", [
+  "todo",
+  "in_progress",
+  "done",
+]);
+
+export const curationChannelEnum = pgEnum("curation_channel", [
+  "blog",
+  "youtube",
+  "social",
+  "other",
+]);
+
+export const projects = pgTable(
+  "projects",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    description: text("description"),
+    baseUrl: text("base_url").notNull(),
+    healthEndpoint: text("health_endpoint").notNull().default("/api/health"),
+    status: projectStatusEnum("status").notNull().default("unknown"),
+    lastLatencyMs: integer("last_latency_ms"),
+    isActive: boolean("is_active").notNull().default(true),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("projects_slug_idx").on(table.slug)]
+);
+
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    keyPrefix: text("key_prefix").notNull(),
+    keyHash: text("key_hash").notNull().unique(),
+    scopes: text("scopes").array().notNull().default(["read", "write"]),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("api_keys_project_id_idx").on(table.projectId),
+    index("api_keys_key_hash_idx").on(table.keyHash),
+  ]
+);
+
+export const auditLogs = pgTable(
+  "audit_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id").references(() => projects.id, {
+      onDelete: "set null",
+    }),
+    source: auditSourceEnum("source").notNull(),
+    action: text("action").notNull(),
+    status: text("status").notNull().default("ok"),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("audit_logs_project_id_idx").on(table.projectId),
+    index("audit_logs_created_at_idx").on(table.createdAt),
+  ]
+);
+
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    description: text("description"),
+    scheduledDate: text("scheduled_date").notNull(), // YYYY-MM-DD
+    priority: taskPriorityEnum("priority").notNull().default("medium"),
+    status: taskStatusEnum("status").notNull().default("todo"),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("tasks_project_date_idx").on(table.projectId, table.scheduledDate),
+  ]
+);
+
+export const curatedItems = pgTable(
+  "curated_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    channel: curationChannelEnum("channel").notNull(),
+    title: text("title").notNull(),
+    summary: text("summary"),
+    url: text("url").notNull(),
+    thumbnailUrl: text("thumbnail_url"),
+    tags: text("tags").array().notNull().default([]),
+    published: boolean("published").notNull().default(true),
+    publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("curated_items_project_channel_idx").on(table.projectId, table.channel),
+  ]
+);
+
+export type Project = typeof projects.$inferSelect;
+export type NewProject = typeof projects.$inferInsert;
+export type ApiKey = typeof apiKeys.$inferSelect;
+export type NewApiKey = typeof apiKeys.$inferInsert;
+export type AuditLog = typeof auditLogs.$inferSelect;
+export type NewAuditLog = typeof auditLogs.$inferInsert;
+export type Task = typeof tasks.$inferSelect;
+export type NewTask = typeof tasks.$inferInsert;
+export type CuratedItem = typeof curatedItems.$inferSelect;
+export type NewCuratedItem = typeof curatedItems.$inferInsert;
