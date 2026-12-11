@@ -1,0 +1,89 @@
+{
+  "description": "Lista oficial de fontes consultadas diariamente pela automação de conteúdo F1 do Manager Products. Defina enabled: false para pausar qualquer fonte.",
+  "sources": [
+    {
+      "name": "Formula1.com (Site Oficial da F1)",
+      "url": "https://www.formula1.com/en/latest/all.xml",
+      "tier": "official_f1",
+      "enabled": true
+    },
+    {
+      "name": "FIA (Notícias Oficiais F1)",
+      "url": "https://www.fia.com/rss/press-release",
+      "tier": "official_f1",
+      "enabled": true
+    },
+    {
+      "name": "Motorsport.com F1",
+      "url": "https://www.motorsport.com/rss/f1/news/",
+      "tier": "specialist_portal",
+      "enabled": true
+    },
+    {
+      "name": "Autosport F1",
+      "url": "https://www.autosport.com/rss/f1/news/",
+      "tier": "specialist_portal",
+      "enabled": true
+    },
+    {
+      "name": "BBC Sport F1",
+      "url": "https://feeds.bbci.co.uk/sport/formula1/rss.xml",
+      "tier": "specialist_portal",
+      "enabled": true
+    },
+    {
+      "name": "Sky Sports F1",
+      "url": "https://www.skysports.com/rss/12433",
+      "tier": "specialist_portal",
+      "enabled": true
+    },
+    {
+      "name": "The Race",
+      "url": "https://www.the-race.com/feed/",
+      "tier": "specialist_portal",
+      "enabled": true
+    },
+    {
+      "name": "RaceFans",
+      "url": "https://www.racefans.net/feed/",
+      "tier": "specialist_portal",
+      "enabled": true
+    },
+    {
+      "name": "Scuderia Ferrari (Canal Oficial)",
+      "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCd8iY-kEHtaB8qt8MH--zGw",
+      "tier": "team_official",
+      "enabled": true
+    },
+    {
+      "name": "Oracle Red Bull Racing (Canal Oficial)",
+      "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCQIyqMWCdx1GBvbw_EZ6TuQ",
+      "tier": "team_official",
+      "enabled": true
+    },
+    {
+      "name": "Mercedes-AMG F1 (Canal Oficial)",
+      "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UC7U9833vC4pL77s12iG7o8w",
+      "tier": "team_official",
+      "enabled": true
+    },
+    {
+      "name": "McLaren Racing (Canal Oficial)",
+      "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UC8dxOgno7u5b42a_s-P41-A",
+      "tier": "team_official",
+      "enabled": true
+    },
+    {
+      "name": "Aston Martin Aramco F1 (Canal Oficial)",
+      "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UC8m0k3f_1S2R1J8d6w3F8oQ",
+      "tier": "team_official",
+      "enabled": true
+    },
+    {
+      "name": "Williams Racing (Canal Oficial)",
+      "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCnC2v6i3j7q8P0q8F4gQ8rA",
+      "tier": "team_official",
+      "enabled": true
+    }
+  ]
+}

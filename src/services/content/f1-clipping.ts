@@ -1,3 +1,5 @@
+import f1SourcesConfig from "../../../config/f1-sources.json";
+
 export interface ClippingItem {
   title: string;
   link: string;
@@ -12,63 +14,12 @@ interface FeedSource {
   name: string;
   url: string;
   tier: ClippingItem["sourceTier"];
+  enabled?: boolean;
 }
 
-export const F1_CLIPPING_SOURCES: FeedSource[] = [
-  // Site oficial da Formula 1 (prioridade máxima)
-  {
-    name: "Formula1.com (Oficial)",
-    url: "https://www.formula1.com/en/latest/all.xml",
-    tier: "official_f1",
-  },
-  // Portais especializados
-  {
-    name: "Motorsport.com",
-    url: "https://www.motorsport.com/rss/f1/news/",
-    tier: "specialist_portal",
-  },
-  {
-    name: "Autosport",
-    url: "https://www.autosport.com/rss/f1/news/",
-    tier: "specialist_portal",
-  },
-  {
-    name: "BBC Sport F1",
-    url: "https://feeds.bbci.co.uk/sport/formula1/rss.xml",
-    tier: "specialist_portal",
-  },
-  {
-    name: "Sky Sports F1",
-    url: "https://www.skysports.com/rss/12433",
-    tier: "specialist_portal",
-  },
-  {
-    name: "The Race",
-    url: "https://www.the-race.com/feed/",
-    tier: "specialist_portal",
-  },
-  // Canais oficiais das equipes (YouTube RSS oficial)
-  {
-    name: "Scuderia Ferrari (Oficial)",
-    url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCd8iY-kEHtaB8qt8MH--zGw",
-    tier: "team_official",
-  },
-  {
-    name: "Oracle Red Bull Racing (Oficial)",
-    url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCQIyqMWCdx1GBvbw_EZ6TuQ",
-    tier: "team_official",
-  },
-  {
-    name: "Mercedes-AMG F1 (Oficial)",
-    url: "https://www.youtube.com/feeds/videos.xml?channel_id=UC7U9833vC4pL77s12iG7o8w",
-    tier: "team_official",
-  },
-  {
-    name: "McLaren Racing (Oficial)",
-    url: "https://www.youtube.com/feeds/videos.xml?channel_id=UC8dxOgno7u5b42a_s-P41-A",
-    tier: "team_official",
-  },
-];
+export const F1_CLIPPING_SOURCES: FeedSource[] = (
+  f1SourcesConfig.sources as FeedSource[]
+).filter((source) => source.enabled !== false);
 
 function decodeHtmlEntities(input: string): string {
   return input
