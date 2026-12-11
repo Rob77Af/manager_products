@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { workAgendaEntries } from "@/db/schema";
+import { runMorningBriefing } from "@/services/automation/morning-briefing";
 
 const saveAgendaSchema = z.object({
   projectId: z.string().uuid("Selecione um projeto"),
@@ -68,4 +69,25 @@ export async function deleteAgendaEntryAction(id: string) {
   await db.delete(workAgendaEntries).where(eq(workAgendaEntries.id, id));
   revalidatePath("/agenda");
   return { ok: true as const };
+}
+
+export async function runMorningBriefingAction() {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+  try {
+    const report = await runMorningBriefing();
+    revalidatePath("/agenda");
+    revalidatePath("/logs");
+    revalidatePath("/");
+    return {
+      ok: true as const,
+      summary: `Briefing matinal gerado (${report.workDate}) para ${report.projectsProcessed} projeto(s).`,
+    };
+  } catch (err) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Erro ao gerar briefing matinal.",
+    };
+  }
 }

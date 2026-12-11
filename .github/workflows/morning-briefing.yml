@@ -1,0 +1,21 @@
+name: Morning Briefing & Daily Agenda (05:00 BRT)
+
+on:
+  schedule:
+    # 05:00 Horário de Brasília (08:00 UTC) todos os dias
+    - cron: "0 8 * * *"
+  workflow_dispatch:
+
+jobs:
+  morning-briefing:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Manager Products Morning Briefing
+        env:
+          MANAGER_URL: ${{ secrets.MANAGER_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          BASE_URL="${MANAGER_URL:-https://manager-products-five.vercel.app}"
+          curl -fsS -X POST "${BASE_URL}/api/v1/cron/morning-briefing" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Content-Type: application/json"

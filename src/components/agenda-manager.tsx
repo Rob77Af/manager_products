@@ -1,9 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { CalendarDays, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, Plus, Sparkles, Trash2 } from "lucide-react";
 import type { Project, WorkAgendaEntry } from "@/db/schema";
-import { deleteAgendaEntryAction, saveAgendaEntryAction } from "@/app/actions/agenda";
+import {
+  deleteAgendaEntryAction,
+  runMorningBriefingAction,
+  saveAgendaEntryAction,
+} from "@/app/actions/agenda";
 
 interface AgendaManagerProps {
   projects: Project[];
@@ -18,6 +22,7 @@ export function AgendaManager({ projects, initialEntries }: AgendaManagerProps) 
   const [notes, setNotes] = useState("");
   const [commitsCount, setCommitsCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const filtered = selectedProjectId
@@ -89,9 +94,27 @@ export function AgendaManager({ projects, initialEntries }: AgendaManagerProps) 
           <span>
             Commits totais: <strong className="text-zinc-100">{totalCommits}</strong>
           </span>
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={() => {
+              setError(null);
+              setNotice(null);
+              startTransition(async () => {
+                const res = await runMorningBriefingAction();
+                if (!res.ok) setError(res.error);
+                else setNotice(res.summary);
+              });
+            }}
+            className="rounded-lg bg-indigo-600/20 border border-indigo-500/30 px-3 py-1.5 text-xs font-medium text-indigo-300 hover:bg-indigo-600/30 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            {isPending ? "Gerando..." : "Gerar Briefing & Agenda de Hoje"}
+          </button>
         </div>
       </div>
 
+      {notice && <p className="text-xs text-emerald-300">{notice}</p>}
       {error && <p className="text-sm text-red-400">{error}</p>}
 
       <form
