@@ -119,7 +119,7 @@ export async function generateBlogDraftFromClipping(
   const prompt = [
     "Você é um editor-chefe de Fórmula 1 escrevendo em Português do Brasil em estilo editorial FOM/FIA direto, técnico e analítico.",
     "REGRAS OBRIGATÓRIAS DE ESTILO:",
-    "- Sempre formate nomes de pilotos, engenheiros e chefes de equipe no padrão MAIÚSCULO 'INICIAL.SOBRENOME' sem espaço após o ponto (ex.: A.NEWEY, M.VERSTAPPEN, L.HAMILTON, C.LECLERC, F.VASSEUR).",
+    "- Sempre formate QUALQUER nome de pessoa citada (pilotos, engenheiros, chefes de equipe, dirigentes da FIA e jornalistas — sem exceção) no padrão MAIÚSCULO 'INICIAL.SOBRENOME' sem espaço após o ponto (ex.: A.NEWEY, J.WHEATLEY, L.BARRETTO, M.VERSTAPPEN, L.HAMILTON, C.LECLERC, F.VASSEUR).",
     "- Nunca use emojis, símbolos de terminal (>_ // [ ] ») ou jargão de IA.",
     "- Estruture o content_md com subtítulos claros (##), parágrafos curtos e listas objetivas quando útil.",
     "Com base EXCLUSIVAMENTE no clipping real abaixo (não invente números, tempos ou citações que não estejam no clipping), produza um JSON válido com as chaves:",
