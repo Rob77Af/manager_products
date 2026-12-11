@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Check, Plus, Share2, Trash2 } from "lucide-react";
 import type { Project, SocialPost } from "@/db/schema";
+import { useDefaultProject } from "@/hooks/use-default-project";
 import {
   deleteSocialPostAction,
   saveSocialPostAction,
@@ -15,7 +16,7 @@ interface SocialManagerProps {
 }
 
 export function SocialManager({ projects, initialPosts }: SocialManagerProps) {
-  const [selectedProjectId, setSelectedProjectId] = useState(projects[0]?.id ?? "");
+  const { selectedProjectId, setSelectedProjectId } = useDefaultProject(projects);
   const [platformFilter, setPlatformFilter] = useState<string>("all");
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [platform, setPlatform] = useState<"youtube" | "tiktok" | "instagram" | "x">("tiktok");

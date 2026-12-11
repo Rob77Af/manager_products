@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { ArrowUpRight, CheckCircle2, Circle, Clock, Inbox, Plus, Trash2, X } from "lucide-react";
 import type { Project, RoadmapTriageItem, Task } from "@/db/schema";
+import { useDefaultProject } from "@/hooks/use-default-project";
 import {
   createTaskAction,
   createTriageItemAction,
@@ -23,7 +24,7 @@ export function RoadmapManager({
   initialTasks,
   initialTriage,
 }: RoadmapManagerProps) {
-  const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id ?? "");
+  const { selectedProjectId, setSelectedProjectId } = useDefaultProject(projects);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [scheduledDate, setScheduledDate] = useState(() => new Date().toISOString().slice(0, 10));
