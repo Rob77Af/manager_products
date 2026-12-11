@@ -1,6 +1,6 @@
-import { asc, desc } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { blogPosts, projects } from "@/db/schema";
+import { blogPosts, blogReports, projects } from "@/db/schema";
 import { BlogManager } from "@/components/blog-manager";
 
 export const dynamic = "force-dynamic";
@@ -15,10 +15,16 @@ export default async function BlogPage() {
   }
 
   const db = getDb();
-  const [allProjects, allPosts] = await Promise.all([
+  const [allProjects, allPosts, openReports] = await Promise.all([
     db.select().from(projects).orderBy(asc(projects.name)),
     db.select().from(blogPosts).orderBy(desc(blogPosts.createdAt)),
+    db.select().from(blogReports).where(eq(blogReports.resolved, false)),
   ]);
+
+  const reportCountByPostId: Record<string, number> = {};
+  for (const rep of openReports) {
+    reportCountByPostId[rep.blogPostId] = (reportCountByPostId[rep.blogPostId] ?? 0) + 1;
+  }
 
   return (
     <div className="space-y-6">
@@ -29,7 +35,11 @@ export default async function BlogPage() {
         </p>
       </header>
 
-      <BlogManager projects={allProjects} initialPosts={allPosts} />
+      <BlogManager
+        projects={allProjects}
+        initialPosts={allPosts}
+        reportCountByPostId={reportCountByPostId}
+      />
     </div>
   );
 }

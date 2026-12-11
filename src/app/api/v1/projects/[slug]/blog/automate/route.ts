@@ -37,6 +37,7 @@ export async function POST(
 
   const body = await request.json().catch(() => ({}));
   const topic = typeof body?.topic === "string" ? body.topic.trim() : undefined;
+  const autoPublish = body?.autoPublish === true;
 
   const clipping = await collectF1Clipping(20);
   if (clipping.items.length === 0) {
@@ -63,11 +64,12 @@ export async function POST(
       category: draft.category,
       coverImageUrl: draft.coverImageUrl,
       authorName: draft.usedAi ? "TS1 Editorial (IA)" : "TS1 Clipping Automático",
-      status: "pending_review",
+      status: autoPublish ? "published" : "pending_review",
       sourceType: "automation",
       sourceClipping: `${clipping.sourcesSucceeded}/${clipping.sourcesChecked} fontes (${clipping.items.length} itens)`,
       sources: draft.sources,
       socialSnippets: draft.socialSnippets,
+      publishedAt: autoPublish ? now : null,
       updatedAt: now,
     })
     .returning();

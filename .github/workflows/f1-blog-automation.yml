@@ -22,9 +22,9 @@ jobs:
           TOPIC: ${{ github.event.inputs.topic }}
         run: |
           BASE_URL="${MANAGER_URL:-https://manager-products-five.vercel.app}"
-          BODY="{}"
+          BODY='{"autoPublish":true}'
           if [ -n "$TOPIC" ]; then
-            BODY=$(jq -n --arg topic "$TOPIC" '{topic: $topic}')
+            BODY=$(jq -n --arg topic "$TOPIC" '{topic: $topic, autoPublish: true}')
           fi
           curl -fsS -X POST "${BASE_URL}/api/v1/projects/ts1fantasy/blog/automate" \
             -H "Authorization: Bearer ${CRON_SECRET}" \

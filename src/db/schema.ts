@@ -277,6 +277,26 @@ export const socialPosts = pgTable(
   ]
 );
 
+export const blogReports = pgTable(
+  "blog_reports",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    blogPostId: uuid("blog_post_id")
+      .notNull()
+      .references(() => blogPosts.id, { onDelete: "cascade" }),
+    reason: text("reason").notNull(),
+    details: text("details").notNull().default(""),
+    resolved: boolean("resolved").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("blog_reports_post_idx").on(table.blogPostId),
+  ]
+);
+
 export type Project = typeof projects.$inferSelect;
 export type NewProject = typeof projects.$inferInsert;
 export type ApiKey = typeof apiKeys.$inferSelect;
@@ -293,3 +313,5 @@ export type RoadmapTriageItem = typeof roadmapTriage.$inferSelect;
 export type NewRoadmapTriageItem = typeof roadmapTriage.$inferInsert;
 export type SocialPost = typeof socialPosts.$inferSelect;
 export type NewSocialPost = typeof socialPosts.$inferInsert;
+export type BlogReport = typeof blogReports.$inferSelect;
+export type NewBlogReport = typeof blogReports.$inferInsert;

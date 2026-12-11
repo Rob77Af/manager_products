@@ -14,9 +14,14 @@ import { generateSocialPackFromBlogAction } from "@/app/actions/social";
 interface BlogManagerProps {
   projects: Project[];
   initialPosts: BlogPost[];
+  reportCountByPostId?: Record<string, number>;
 }
 
-export function BlogManager({ projects, initialPosts }: BlogManagerProps) {
+export function BlogManager({
+  projects,
+  initialPosts,
+  reportCountByPostId = {},
+}: BlogManagerProps) {
   const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id ?? "");
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [title, setTitle] = useState("");
@@ -299,6 +304,11 @@ export function BlogManager({ projects, initialPosts }: BlogManagerProps) {
                     >
                       {post.status}
                     </span>
+                    {(reportCountByPostId[post.id] ?? 0) > 0 && (
+                      <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-[10px] uppercase font-semibold text-red-300">
+                        Reportado ({reportCountByPostId[post.id]})
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-zinc-400 mt-1 truncate">
                     /{post.slug} · {post.category} · {post.authorName}
