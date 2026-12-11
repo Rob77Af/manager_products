@@ -1,0 +1,217 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { getDb, isDatabaseConfigured } from "@/db";
+import { auditLogs, blogPosts, socialPosts } from "@/db/schema";
+import { sanitizeEditorialText } from "@/services/content/editorial-sanitizer";
+
+const saveSocialSchema = z.object({
+  id: z.string().uuid().optional(),
+  projectId: z.string().uuid("Selecione um projeto"),
+  blogPostId: z.string().uuid().optional().nullable(),
+  platform: z.enum(["youtube", "tiktok", "instagram", "x"]),
+  format: z.enum(["short", "video", "reel", "carousel", "thread", "post"]).default("post"),
+  title: z.string().min(2, "Título obrigatório"),
+  caption: z.string().optional(),
+  scriptMd: z.string().optional(),
+  hashtags: z.string().optional(),
+  mediaUrl: z.string().optional(),
+  publishedUrl: z.string().optional(),
+  scheduledAt: z.string().optional(),
+  status: z.enum(["idea", "draft", "scheduled", "published", "archived"]).default("draft"),
+});
+
+function parseHashtags(raw?: string): string[] {
+  if (!raw) return [];
+  return raw
+    .split(/[,\s]+/)
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .map((t) => (t.startsWith("#") ? t : `#${t}`))
+    .slice(0, 15);
+}
+
+export async function saveSocialPostAction(input: z.infer<typeof saveSocialSchema>) {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+  const parsed = saveSocialSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false as const, error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  }
+
+  const db = getDb();
+  const now = new Date();
+  const values = {
+    projectId: parsed.data.projectId,
+    blogPostId: parsed.data.blogPostId ?? null,
+    platform: parsed.data.platform,
+    format: parsed.data.format,
+    title: sanitizeEditorialText(parsed.data.title),
+    caption: sanitizeEditorialText(parsed.data.caption ?? ""),
+    scriptMd: sanitizeEditorialText(parsed.data.scriptMd ?? ""),
+    hashtags: parseHashtags(parsed.data.hashtags),
+    mediaUrl: parsed.data.mediaUrl?.trim() ?? "",
+    publishedUrl: parsed.data.publishedUrl?.trim() ?? "",
+    status: parsed.data.status,
+    scheduledAt: parsed.data.scheduledAt ? new Date(parsed.data.scheduledAt) : null,
+    publishedAt: parsed.data.status === "published" ? now : null,
+    updatedAt: now,
+  };
+
+  if (parsed.data.id) {
+    await db.update(socialPosts).set(values).where(eq(socialPosts.id, parsed.data.id));
+  } else {
+    await db.insert(socialPosts).values(values);
+  }
+
+  revalidatePath("/social");
+  return { ok: true as const };
+}
+
+export async function updateSocialStatusAction(
+  postId: string,
+  status: "idea" | "draft" | "scheduled" | "published" | "archived"
+) {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+  const db = getDb();
+  await db
+    .update(socialPosts)
+    .set({
+      status,
+      publishedAt: status === "published" ? new Date() : undefined,
+      updatedAt: new Date(),
+    })
+    .where(eq(socialPosts.id, postId));
+  revalidatePath("/social");
+  return { ok: true as const };
+}
+
+export async function deleteSocialPostAction(postId: string) {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+  const db = getDb();
+  await db.delete(socialPosts).where(eq(socialPosts.id, postId));
+  revalidatePath("/social");
+  return { ok: true as const };
+}
+
+export async function generateSocialPackFromBlogAction(blogPostId: string) {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+
+  const db = getDb();
+  const [post] = await db
+    .select()
+    .from(blogPosts)
+    .where(eq(blogPosts.id, blogPostId))
+    .limit(1);
+
+  if (!post) {
+    return { ok: false as const, error: "Matéria não encontrada." };
+  }
+
+  let tiktokScript = `[0-3s GANCHO]\n${post.title}\n\n[3-35s DESENVOLVIMENTO]\n${post.deck || post.contentMd.slice(0, 320)}\n\n[35-45s CTA]\nComente sua análise e acompanhe o Daily no TS1.`;
+  let igCaption = `${post.title}\n\n${post.deck || post.contentMd.slice(0, 260)}\n\nLeia a análise completa no Daily.`;
+  let xPost = `${post.title} — ${post.deck || post.contentMd.slice(0, 160)}`;
+
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const model = process.env.GEMINI_MODEL?.trim() || "gemini-4-hydrogen";
+
+  if (apiKey) {
+    try {
+      const prompt = [
+        "Com base na matéria de F1 abaixo, gere um JSON válido com 3 derivados sociais em Português do Brasil (use nomes no padrão A.NEWEY, M.VERSTAPPEN, L.HAMILTON; sem emojis):",
+        '{"tiktok_script": string, "instagram_caption": string, "x_post": string}',
+        `Título: ${post.title}`,
+        `Resumo: ${post.deck}`,
+        `Conteúdo: ${post.contentMd.slice(0, 2500)}`,
+      ].join("\n\n");
+
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: "application/json", temperature: 0.4 },
+          }),
+        }
+      );
+
+      if (res.ok) {
+        const data = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (raw) {
+          const parsed = JSON.parse(raw) as {
+            tiktok_script?: string;
+            instagram_caption?: string;
+            x_post?: string;
+          };
+          if (parsed.tiktok_script) tiktokScript = parsed.tiktok_script;
+          if (parsed.instagram_caption) igCaption = parsed.instagram_caption;
+          if (parsed.x_post) xPost = parsed.x_post;
+        }
+      }
+    } catch {
+      // Fallback determinístico já preenchido
+    }
+  }
+
+  const baseTitle = sanitizeEditorialText(post.title);
+  await db.insert(socialPosts).values([
+    {
+      projectId: post.projectId,
+      blogPostId: post.id,
+      platform: "tiktok",
+      format: "short",
+      title: `Shorts/TikTok: ${baseTitle}`,
+      caption: sanitizeEditorialText(post.deck || baseTitle),
+      scriptMd: sanitizeEditorialText(tiktokScript),
+      hashtags: ["#F1", "#Formula1", "#TS1"],
+      status: "draft",
+    },
+    {
+      projectId: post.projectId,
+      blogPostId: post.id,
+      platform: "instagram",
+      format: "reel",
+      title: `Instagram: ${baseTitle}`,
+      caption: sanitizeEditorialText(igCaption),
+      scriptMd: "",
+      hashtags: ["#F1", "#Formula1", "#Motorsport", "#TS1"],
+      status: "draft",
+    },
+    {
+      projectId: post.projectId,
+      blogPostId: post.id,
+      platform: "x",
+      format: "post",
+      title: `X: ${baseTitle}`,
+      caption: sanitizeEditorialText(xPost).slice(0, 280),
+      scriptMd: "",
+      hashtags: ["#F1", "#TS1"],
+      status: "draft",
+    },
+  ]);
+
+  await db.insert(auditLogs).values({
+    projectId: post.projectId,
+    source: "admin",
+    action: "social_pack_generated",
+    status: "ok",
+    payload: { blogPostId: post.id, count: 3 },
+  });
+
+  revalidatePath("/social");
+  return { ok: true as const, summary: "Social Pack criado (TikTok/Shorts, Instagram e X) em /social!" };
+}

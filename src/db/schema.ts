@@ -56,6 +56,30 @@ export const triageStatusEnum = pgEnum("triage_status", [
   "dismissed",
 ]);
 
+export const socialPlatformEnum = pgEnum("social_platform", [
+  "youtube",
+  "tiktok",
+  "instagram",
+  "x",
+]);
+
+export const socialFormatEnum = pgEnum("social_format", [
+  "short",
+  "video",
+  "reel",
+  "carousel",
+  "thread",
+  "post",
+]);
+
+export const socialStatusEnum = pgEnum("social_status", [
+  "idea",
+  "draft",
+  "scheduled",
+  "published",
+  "archived",
+]);
+
 export const projects = pgTable(
   "projects",
   {
@@ -223,6 +247,36 @@ export const roadmapTriage = pgTable(
   ]
 );
 
+export const socialPosts = pgTable(
+  "social_posts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    blogPostId: uuid("blog_post_id").references(() => blogPosts.id, {
+      onDelete: "set null",
+    }),
+    platform: socialPlatformEnum("platform").notNull(),
+    format: socialFormatEnum("format").notNull().default("post"),
+    title: text("title").notNull(),
+    caption: text("caption").notNull().default(""),
+    scriptMd: text("script_md").notNull().default(""),
+    hashtags: text("hashtags").array().notNull().default([]),
+    mediaUrl: text("media_url").notNull().default(""),
+    publishedUrl: text("published_url").notNull().default(""),
+    status: socialStatusEnum("status").notNull().default("draft"),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("social_posts_project_platform_idx").on(table.projectId, table.platform),
+    index("social_posts_project_status_idx").on(table.projectId, table.status),
+  ]
+);
+
 export type Project = typeof projects.$inferSelect;
 export type NewProject = typeof projects.$inferInsert;
 export type ApiKey = typeof apiKeys.$inferSelect;
@@ -237,3 +291,5 @@ export type BlogPost = typeof blogPosts.$inferSelect;
 export type NewBlogPost = typeof blogPosts.$inferInsert;
 export type RoadmapTriageItem = typeof roadmapTriage.$inferSelect;
 export type NewRoadmapTriageItem = typeof roadmapTriage.$inferInsert;
+export type SocialPost = typeof socialPosts.$inferSelect;
+export type NewSocialPost = typeof socialPosts.$inferInsert;

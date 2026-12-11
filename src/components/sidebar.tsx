@@ -8,6 +8,7 @@ import {
   FolderKanban,
   ListTodo,
   FileText,
+  Share2,
   KeyRound,
   ScrollText,
   LogOut,
@@ -21,6 +22,7 @@ const navItems = [
   { href: "/projects", label: "Projetos", icon: FolderKanban },
   { href: "/roadmap", label: "Roadmap & Triagem", icon: ListTodo },
   { href: "/blog", label: "Blog & CMS", icon: FileText },
+  { href: "/social", label: "Social Hub", icon: Share2 },
   { href: "/api-keys", label: "API Keys", icon: KeyRound },
   { href: "/logs", label: "Logs & Eventos", icon: ScrollText },
 ];

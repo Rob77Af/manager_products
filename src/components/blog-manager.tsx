@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Check, FileText, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Check, FileText, Plus, Share2, Sparkles, Trash2 } from "lucide-react";
 import type { BlogPost, Project } from "@/db/schema";
 import {
   deleteBlogPostAction,
@@ -9,6 +9,7 @@ import {
   saveBlogPostAction,
   updateBlogStatusAction,
 } from "@/app/actions/blog";
+import { generateSocialPackFromBlogAction } from "@/app/actions/social";
 
 interface BlogManagerProps {
   projects: Project[];
@@ -305,6 +306,26 @@ export function BlogManager({ projects, initialPosts }: BlogManagerProps) {
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() =>
+                      startTransition(async () => {
+                        setError(null);
+                        const res = await generateSocialPackFromBlogAction(post.id);
+                        if (!res.ok) {
+                          setError(res.error);
+                        } else {
+                          setAutomationNotice(res.summary);
+                        }
+                      })
+                    }
+                    className="rounded-lg bg-indigo-600/20 px-2.5 py-1.5 text-xs font-medium text-indigo-300 hover:bg-indigo-600/30 flex items-center gap-1 cursor-pointer"
+                    title="Gerar roteiro TikTok/Shorts, Instagram e X"
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                    Social Pack
+                  </button>
                   {post.status !== "published" && (
                     <button
                       type="button"

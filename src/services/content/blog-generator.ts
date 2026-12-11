@@ -1,4 +1,5 @@
 import type { ClippingItem } from "./f1-clipping";
+import { sanitizeEditorialText } from "./editorial-sanitizer";
 
 export interface GeneratedBlogDraft {
   title: string;
@@ -76,11 +77,15 @@ function buildDeterministicDraft(items: ClippingItem[], topic?: string): Generat
   const sources = top.map((i) => ({ label: `${i.sourceName}: ${i.title}`, url: i.link }));
 
   return {
-    title: headline,
+    title: sanitizeEditorialText(headline),
     slug: `${slugify(headline)}-${Date.now().toString().slice(-4)}`,
-    deck: `Compilação automatizada com ${top.length} notícias recentes do paddock da Fórmula 1.`,
-    contentMd: sections.join("\n\n"),
-    metaDescription: `Resumo editorial de Fórmula 1 (${dateLabel}) com notícias oficiais da F1, equipes e portais especializados.`,
+    deck: sanitizeEditorialText(
+      `Compilação automatizada com ${top.length} notícias recentes do paddock da Fórmula 1.`
+    ),
+    contentMd: sanitizeEditorialText(sections.join("\n\n")),
+    metaDescription: sanitizeEditorialText(
+      `Resumo editorial de Fórmula 1 (${dateLabel}) com notícias oficiais da F1, equipes e portais especializados.`
+    ),
     primaryKeyword: "Formula 1",
     secondaryKeywords: ["F1", "Paddock", "Notícias F1", "Editorial F1"],
     category: "Editorial F1",
@@ -112,7 +117,11 @@ export async function generateBlogDraftFromClipping(
     .join("\n\n");
 
   const prompt = [
-    "Você é um editor-chefe de Fórmula 1 escrevendo em Português do Brasil em estilo jornalístico direto e analítico.",
+    "Você é um editor-chefe de Fórmula 1 escrevendo em Português do Brasil em estilo editorial FOM/FIA direto, técnico e analítico.",
+    "REGRAS OBRIGATÓRIAS DE ESTILO:",
+    "- Sempre formate nomes de pilotos, engenheiros e chefes de equipe no padrão MAIÚSCULO 'INICIAL.SOBRENOME' sem espaço após o ponto (ex.: A.NEWEY, M.VERSTAPPEN, L.HAMILTON, C.LECLERC, F.VASSEUR).",
+    "- Nunca use emojis, símbolos de terminal (>_ // [ ] ») ou jargão de IA.",
+    "- Estruture o content_md com subtítulos claros (##), parágrafos curtos e listas objetivas quando útil.",
     "Com base EXCLUSIVAMENTE no clipping real abaixo (não invente números, tempos ou citações que não estejam no clipping), produza um JSON válido com as chaves:",
     '{"title": string, "deck": string, "content_md": string, "meta_description": string, "primary_keyword": string, "secondary_keywords": string[], "category": string, "social_x": string, "social_newsletter": string}',
     topic?.trim() ? `Foco editorial solicitado: ${topic.trim()}` : "",
@@ -171,11 +180,11 @@ export async function generateBlogDraftFromClipping(
     const sources = top.map((i) => ({ label: `${i.sourceName}: ${i.title}`, url: i.link }));
 
     return {
-      title: parsed.title.trim().slice(0, 220),
+      title: sanitizeEditorialText(parsed.title.trim().slice(0, 220)),
       slug: `${slugify(parsed.title)}-${Date.now().toString().slice(-4)}`,
-      deck: (parsed.deck ?? "").trim().slice(0, 500),
-      contentMd: parsed.content_md.trim(),
-      metaDescription: (parsed.meta_description ?? "").trim().slice(0, 320),
+      deck: sanitizeEditorialText((parsed.deck ?? "").trim().slice(0, 500)),
+      contentMd: sanitizeEditorialText(parsed.content_md.trim()),
+      metaDescription: sanitizeEditorialText((parsed.meta_description ?? "").trim().slice(0, 320)),
       primaryKeyword: (parsed.primary_keyword ?? "Formula 1").trim().slice(0, 120),
       secondaryKeywords: Array.isArray(parsed.secondary_keywords)
         ? parsed.secondary_keywords.filter((s) => typeof s === "string").slice(0, 10)
