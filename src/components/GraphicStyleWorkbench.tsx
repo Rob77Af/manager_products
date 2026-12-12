@@ -5,18 +5,18 @@ import React, { useState, useEffect, useRef, useId, useMemo } from 'react';
 export interface StyleConfig {
   spotMode: 'none' | 'teal' | 'crimson' | 'gold' | 'fullcolor';
   colorPreset?:
-  | 'vectorduotone'
-  | 'celcartoon'
-  | 'moebius'
-  | 'cyberpunk'
-  | 'risograph'
-  | 'thermal'
-  | 'mangascreen'
-  | 'tealorange'
-  | 'blueprint'
-  | 'gameboy'
-  | 'woodcut'
-  | null;
+    | 'vectorduotone'
+    | 'celcartoon'
+    | 'moebius'
+    | 'cyberpunk'
+    | 'risograph'
+    | 'thermal'
+    | 'mangascreen'
+    | 'tealorange'
+    | 'blueprint'
+    | 'gameboy'
+    | 'woodcut'
+    | null;
   duotoneShadow?: string;
   duotoneHighlight?: string;
   exposure?: number;
@@ -359,12 +359,12 @@ const ASPECT_PRESETS: Array<{
   width: number;
   height: number;
 }> = [
-    { id: 'original', label: 'Original', platform: 'Livre', width: 0, height: 0 },
-    { id: '9:16', label: '9:16', platform: 'Reels / TikTok / Shorts', width: 1080, height: 1920 },
-    { id: '16:9', label: '16:9', platform: 'YouTube / Thumb', width: 1920, height: 1080 },
-    { id: '1:1', label: '1:1', platform: 'Avatar / Feed', width: 1080, height: 1080 },
-    { id: '4:5', label: '4:5', platform: 'Instagram Portrait', width: 1080, height: 1350 },
-  ];
+  { id: 'original', label: 'Original', platform: 'Livre', width: 0, height: 0 },
+  { id: '9:16', label: '9:16', platform: 'Reels / TikTok / Shorts', width: 1080, height: 1920 },
+  { id: '16:9', label: '16:9', platform: 'YouTube / Thumb', width: 1920, height: 1080 },
+  { id: '1:1', label: '1:1', platform: 'Avatar / Feed', width: 1080, height: 1080 },
+  { id: '4:5', label: '4:5', platform: 'Instagram Portrait', width: 1080, height: 1350 },
+];
 
 const STORAGE_KEY = 'graphic_style_workbench_custom_presets_v1';
 const DEFAULT_PRESET_STORAGE_KEY = 'graphic_style_workbench_default_preset_v1';
@@ -374,9 +374,9 @@ function hexToRgbNorm(hex: string) {
   const full =
     clean.length === 3
       ? clean
-        .split('')
-        .map((c) => c + c)
-        .join('')
+          .split('')
+          .map((c) => c + c)
+          .join('')
       : clean;
   const num = parseInt(full || '000000', 16);
   return {
@@ -603,7 +603,9 @@ export default function GraphicStyleWorkbench({
   const [splitPct, setSplitPct] = useState<number>(50);
   const [isDraggingOver, setIsDraggingOver] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
+  const [copiedImg, setCopiedImg] = useState<boolean>(false);
   const [exportingPng, setExportingPng] = useState<boolean>(false);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
   const [customPresets, setCustomPresets] = useState<Array<{ name: string; config: StyleConfig }>>([]);
   const [newPresetName, setNewPresetName] = useState<string>('');
@@ -740,6 +742,18 @@ export default function GraphicStyleWorkbench({
     window.addEventListener('paste', handlePaste);
     return () => window.removeEventListener('paste', handlePaste);
   }, [initialImage, defaultPresetName]);
+
+  // Fecha menu de contexto customizado ao clicar fora
+  useEffect(() => {
+    if (!contextMenu) return;
+    const closeMenu = () => setContextMenu(null);
+    window.addEventListener('click', closeMenu);
+    window.addEventListener('scroll', closeMenu, true);
+    return () => {
+      window.removeEventListener('click', closeMenu);
+      window.removeEventListener('scroll', closeMenu, true);
+    };
+  }, [contextMenu]);
 
   const handlePasteFromClipboardButton = async () => {
     try {
@@ -919,44 +933,49 @@ export default function GraphicStyleWorkbench({
       <feMorphology operator="dilate" radius="${morphRad}" in="SourceGraphic" result="morphed" />
       <feGaussianBlur stdDeviation="${blurStd}" in="morphed" result="smoothed" />
       <feConvolveMatrix order="3" kernelMatrix="${edgeKernel}" preserveAlpha="true" in="smoothed" result="edged" />
-      ${config.spotMode === 'fullcolor'
-        ? `<feColorMatrix type="matrix" in="edged" result="shifted" values="${colorShiftMatrix}" />`
-        : `<feColorMatrix type="saturate" values="0" in="edged" result="gray" />
+      ${
+        config.spotMode === 'fullcolor'
+          ? `<feColorMatrix type="matrix" in="edged" result="shifted" values="${colorShiftMatrix}" />`
+          : `<feColorMatrix type="saturate" values="0" in="edged" result="gray" />
       <feComponentTransfer in="gray" result="base-tone">
         <feFuncR type="linear" slope="${config.slope.toFixed(2)}" intercept="${config.intercept.toFixed(2)}" />
         <feFuncG type="linear" slope="${config.slope.toFixed(2)}" intercept="${config.intercept.toFixed(2)}" />
         <feFuncB type="linear" slope="${config.slope.toFixed(2)}" intercept="${config.intercept.toFixed(2)}" />
       </feComponentTransfer>`
       }
-      ${config.posterize > 1
-        ? `<feComponentTransfer in="${config.spotMode === 'fullcolor' ? 'shifted' : 'base-tone'}" result="posterized">
+      ${
+        config.posterize > 1
+          ? `<feComponentTransfer in="${config.spotMode === 'fullcolor' ? 'shifted' : 'base-tone'}" result="posterized">
         <feFuncR type="discrete" tableValues="${buildDiscreteTable(config.posterize)}" />
         <feFuncG type="discrete" tableValues="${buildDiscreteTable(config.posterize)}" />
         <feFuncB type="discrete" tableValues="${buildDiscreteTable(config.posterize)}" />
       </feComponentTransfer>`
-        : ''
+          : ''
       }
       <feTurbulence type="fractalNoise" baseFrequency="${config.freq.toFixed(2)}" numOctaves="2" seed="14" result="noise" />
       <feColorMatrix type="matrix" in="noise" result="soft-noise" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 ${config.grain.toFixed(2)} 0" />
       <feBlend mode="multiply" in="${config.posterize > 1 ? 'posterized' : config.spotMode === 'fullcolor' ? 'shifted' : 'base-tone'}" in2="soft-noise" result="textured" />
-      ${config.spotMode !== 'none' && config.spotMode !== 'fullcolor'
-        ? `<feColorMatrix type="matrix" in="edged" result="spot-mask" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${spotRow}" />
+      ${
+        config.spotMode !== 'none' && config.spotMode !== 'fullcolor'
+          ? `<feColorMatrix type="matrix" in="edged" result="spot-mask" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${spotRow}" />
       <feColorMatrix type="saturate" values="1.45" in="edged" result="vivid" />
       <feComposite operator="in" in="vivid" in2="spot-mask" result="spot-color" />
       <feBlend mode="normal" in="spot-color" in2="textured" result="composited" />`
-        : ''
+          : ''
       }
-      ${config.inkOutline > 0
-        ? `<feConvolveMatrix order="3" kernelMatrix="-1 -1 -1  -1 8 -1  -1 -1 -1" preserveAlpha="true" in="smoothed" result="raw-edges" />
+      ${
+        config.inkOutline > 0
+          ? `<feConvolveMatrix order="3" kernelMatrix="-1 -1 -1  -1 8 -1  -1 -1 -1" preserveAlpha="true" in="smoothed" result="raw-edges" />
       <feColorMatrix type="luminanceToAlpha" in="raw-edges" result="edge-lum" />
       <feComponentTransfer in="edge-lum" result="ink-mask">
         <feFuncA type="linear" slope="${inkSlope}" intercept="-0.06" />
       </feComponentTransfer>
       <feFlood flood-color="#08080a" flood-opacity="1" result="ink-color" />
       <feComposite operator="in" in="ink-color" in2="ink-mask" result="ink-lines" />
-      <feBlend mode="multiply" in="ink-lines" in2="${config.spotMode !== 'none' && config.spotMode !== 'fullcolor' ? 'composited' : 'textured'
-        }" />`
-        : ''
+      <feBlend mode="multiply" in="ink-lines" in2="${
+        config.spotMode !== 'none' && config.spotMode !== 'fullcolor' ? 'composited' : 'textured'
+      }" />`
+          : ''
       }
     </filter>
   </defs>
@@ -983,79 +1002,157 @@ ${cssSnippet}
     }
   };
 
-  // Exporta a imagem estilizada como PNG real via Canvas respeitando a proporção (9:16, 16:9, 1:1, 4:5 ou Original)
-  const handleDownloadPng = () => {
+  // Renderiza a imagem estilizada em um Canvas offscreen respeitando filtro, proporção, zoom, pan e vinheta
+  const renderStyledCanvas = (): Promise<HTMLCanvasElement | null> => {
+    return new Promise((resolve) => {
+      if (!imageSrc) {
+        resolve(null);
+        return;
+      }
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const srcW = img.naturalWidth || 960;
+        const srcH = img.naturalHeight || 720;
+        const targetPreset = ASPECT_PRESETS.find((a) => a.id === aspectRatio) || ASPECT_PRESETS[0];
+
+        const canvas = document.createElement('canvas');
+        canvas.width = targetPreset.width || srcW;
+        canvas.height = targetPreset.height || srcH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+
+        const exposureVal = config.exposure ?? 100;
+        const baseFilter = `brightness(${exposureVal}%) url(#${filterId}) contrast(${config.cssContrast}%)`;
+        const normX = panX / 100;
+        const normY = panY / 100;
+
+        if (targetPreset.id === 'original') {
+          const drawW = canvas.width * zoom;
+          const drawH = canvas.height * zoom;
+          const offsetX = (canvas.width - drawW) * normX;
+          const offsetY = (canvas.height - drawH) * normY;
+          ctx.filter = baseFilter;
+          ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+          ctx.filter = 'none';
+        } else if (fitMode === 'cover') {
+          const scale = Math.max(canvas.width / srcW, canvas.height / srcH) * zoom;
+          const drawW = srcW * scale;
+          const drawH = srcH * scale;
+          const offsetX = (canvas.width - drawW) * normX;
+          const offsetY = (canvas.height - drawH) * normY;
+
+          ctx.filter = baseFilter;
+          ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+          ctx.filter = 'none';
+        } else {
+          const bgScale = Math.max(canvas.width / srcW, canvas.height / srcH) * 1.1;
+          const bgW = srcW * bgScale;
+          const bgH = srcH * bgScale;
+          ctx.filter = `blur(28px) brightness(35%) url(#${filterId})`;
+          ctx.drawImage(img, (canvas.width - bgW) / 2, (canvas.height - bgH) / 2, bgW, bgH);
+
+          const fgScale = Math.min(canvas.width / srcW, canvas.height / srcH) * zoom;
+          const fgW = srcW * fgScale;
+          const fgH = srcH * fgScale;
+          const offsetX = (canvas.width - fgW) * normX;
+          const offsetY = (canvas.height - fgH) * normY;
+          ctx.filter = baseFilter;
+          ctx.drawImage(img, offsetX, offsetY, fgW, fgH);
+          ctx.filter = 'none';
+        }
+
+        if (config.vignette > 0) {
+          const cx = canvas.width * 0.5;
+          const cy = canvas.height * 0.48;
+          const maxR = Math.hypot(cx, cy);
+          const grad = ctx.createRadialGradient(cx, cy, maxR * 0.42, cx, cy, maxR);
+          grad.addColorStop(0, 'rgba(0,0,0,0)');
+          grad.addColorStop(1, `rgba(0,0,0,${config.vignette.toFixed(2)})`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        resolve(canvas);
+      };
+      img.onerror = () => resolve(null);
+      img.src = imageSrc;
+    });
+  };
+
+  // Salva o estado atual como um preset personalizado no localStorage
+  const handleSaveCustomPreset = () => {
+    const rawName = newPresetName.trim();
+    const presetName = rawName || `Custom #${customPresets.length + 1}`;
+    const snapshot: StyleConfig = {
+      ...config,
+      duotoneShadow: config.duotoneShadow || '#140826',
+      duotoneHighlight: config.duotoneHighlight || '#f7a8c4',
+    };
+
+    const existingIdx = customPresets.findIndex(
+      (p) => p.name.toLowerCase() === presetName.toLowerCase()
+    );
+    const updated = [...customPresets];
+    if (existingIdx >= 0) {
+      updated[existingIdx] = { name: presetName, config: snapshot };
+    } else {
+      updated.push({ name: presetName, config: snapshot });
+    }
+
+    setCustomPresets(updated);
+    setActivePresetName(presetName);
+    setNewPresetName('');
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    } catch {
+      // Ignora erro de quota
+    }
+  };
+
+  // Copia a imagem já renderizada/estilizada para a área de transferência do sistema (ClipboardItem PNG)
+  const handleCopyRenderedImage = async () => {
     if (!imageSrc) return;
     setExportingPng(true);
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      const srcW = img.naturalWidth || 960;
-      const srcH = img.naturalHeight || 720;
-      const targetPreset = ASPECT_PRESETS.find((a) => a.id === aspectRatio) || ASPECT_PRESETS[0];
-
-      const canvas = document.createElement('canvas');
-      canvas.width = targetPreset.width || srcW;
-      canvas.height = targetPreset.height || srcH;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
+    try {
+      const canvas = await renderStyledCanvas();
+      if (!canvas) {
         setExportingPng(false);
         return;
       }
 
-      const exposureVal = config.exposure ?? 100;
-      const baseFilter = `brightness(${exposureVal}%) url(#${filterId}) contrast(${config.cssContrast}%)`;
-      const normX = panX / 100;
-      const normY = panY / 100;
-
-      if (targetPreset.id === 'original') {
-        const drawW = canvas.width * zoom;
-        const drawH = canvas.height * zoom;
-        const offsetX = (canvas.width - drawW) * normX;
-        const offsetY = (canvas.height - drawH) * normY;
-        ctx.filter = baseFilter;
-        ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
-        ctx.filter = 'none';
-      } else if (fitMode === 'cover') {
-        // Recorte reposicionável (Cover + Pan X/Y + Zoom) ideal para Reels / TikTok / Shorts
-        const scale = Math.max(canvas.width / srcW, canvas.height / srcH) * zoom;
-        const drawW = srcW * scale;
-        const drawH = srcH * scale;
-        const offsetX = (canvas.width - drawW) * normX;
-        const offsetY = (canvas.height - drawH) * normY;
-
-        ctx.filter = baseFilter;
-        ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
-        ctx.filter = 'none';
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+        const blobPromise = new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob((blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error('Falha ao gerar PNG'));
+          }, 'image/png');
+        });
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]);
+        setCopiedImg(true);
+        setImageLabel('Imagem renderizada copiada! Cole (Ctrl+V) em qualquer editor, WhatsApp ou site');
+        setTimeout(() => setCopiedImg(false), 2200);
       } else {
-        // Enquadramento inteiro (Contain + Pan/Zoom) com fundo desfocado estilizado nas barras
-        const bgScale = Math.max(canvas.width / srcW, canvas.height / srcH) * 1.1;
-        const bgW = srcW * bgScale;
-        const bgH = srcH * bgScale;
-        ctx.filter = `blur(28px) brightness(35%) url(#${filterId})`;
-        ctx.drawImage(img, (canvas.width - bgW) / 2, (canvas.height - bgH) / 2, bgW, bgH);
-
-        const fgScale = Math.min(canvas.width / srcW, canvas.height / srcH) * zoom;
-        const fgW = srcW * fgScale;
-        const fgH = srcH * fgScale;
-        const offsetX = (canvas.width - fgW) * normX;
-        const offsetY = (canvas.height - fgH) * normY;
-        ctx.filter = baseFilter;
-        ctx.drawImage(img, offsetX, offsetY, fgW, fgH);
-        ctx.filter = 'none';
+        setImageLabel('Seu navegador não suporta copiar imagem direta — use o botão PNG para baixar');
       }
+    } catch {
+      setImageLabel('Não foi possível copiar direto (permissão/HTTPS) — use o botão PNG para baixar');
+    } finally {
+      setExportingPng(false);
+      setContextMenu(null);
+    }
+  };
 
-      // Vinheta CSS equivalente no canvas
-      if (config.vignette > 0) {
-        const cx = canvas.width * 0.5;
-        const cy = canvas.height * 0.48;
-        const maxR = Math.hypot(cx, cy);
-        const grad = ctx.createRadialGradient(cx, cy, maxR * 0.42, cx, cy, maxR);
-        grad.addColorStop(0, 'rgba(0,0,0,0)');
-        grad.addColorStop(1, `rgba(0,0,0,${config.vignette.toFixed(2)})`);
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-      }
+  // Exporta a imagem estilizada como PNG real via Canvas respeitando a proporção (9:16, 16:9, 1:1, 4:5 ou Original)
+  const handleDownloadPng = async () => {
+    if (!imageSrc) return;
+    setExportingPng(true);
+    try {
+      const canvas = await renderStyledCanvas();
+      if (!canvas) return;
 
       const dataUrl = canvas.toDataURL('image/png');
       if (onExportImage) {
@@ -1067,22 +1164,9 @@ ${cssSnippet}
       link.download = `${activePresetName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${ratioSlug}.png`;
       link.href = dataUrl;
       link.click();
+    } finally {
       setExportingPng(false);
-    };
-    img.onerror = () => setExportingPng(false);
-    img.src = imageSrc;
-  };
-
-  const handleSaveCustomPreset = () => {
-    const name = newPresetName.trim() || `Custom #${customPresets.length + 1}`;
-    const updated = [...customPresets.filter((p) => p.name.toLowerCase() !== name.toLowerCase()), { name, config: { ...config } }];
-    setCustomPresets(updated);
-    setActivePresetName(name);
-    setNewPresetName('');
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    } catch {
-      // Ignora erro
+      setContextMenu(null);
     }
   };
 
@@ -1208,6 +1292,14 @@ ${cssSnippet}
     <div
       className={`min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-[#09090b] text-zinc-100 antialiased selection:bg-teal-500/30 selection:text-teal-200 ${className}`}
     >
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => handleFile(e.target.files?.[0])}
+      />
+
       {/* Motor SVG Filter oculto com ID único por instância */}
       <svg width="0" height="0" style={{ position: 'absolute', pointerEvents: 'none' }} aria-hidden="true">
         <defs>
@@ -1380,10 +1472,11 @@ ${cssSnippet}
                   type="button"
                   onClick={() => setAspectRatio(fmt.id)}
                   title={fmt.platform}
-                  className={`px-2 py-1.5 sm:py-1 rounded-md text-[11px] font-mono transition ${aspectRatio === fmt.id
+                  className={`px-2 py-1.5 sm:py-1 rounded-md text-[11px] font-mono transition ${
+                    aspectRatio === fmt.id
                       ? 'font-bold bg-teal-500/20 text-teal-300 border border-teal-500/40'
                       : 'text-zinc-400 hover:text-white'
-                    }`}
+                  }`}
                 >
                   {fmt.label}
                 </button>
@@ -1391,15 +1484,33 @@ ${cssSnippet}
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-lg bg-teal-500 hover:bg-teal-400 active:scale-95 text-zinc-950 font-semibold text-xs transition"
+              >
+                <span>Upload</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePasteFromClipboardButton}
+                title="Colar imagem copiada de qualquer site (Ctrl+V)"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#18181c] hover:bg-zinc-800 border border-[#27272a] text-xs font-medium text-zinc-200 transition"
+              >
+                <span>Colar</span>
+              </button>
+
               {aspectRatio === '9:16' && (
                 <button
                   type="button"
                   onClick={() => setShowSafeZone((s) => !s)}
                   title="Exibe limites de interface do Reels, TikTok e YouTube Shorts"
-                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium transition ${showSafeZone
+                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium transition ${
+                    showSafeZone
                       ? 'border-amber-500/50 bg-amber-500/10 text-amber-300'
                       : 'border-[#27272a] bg-[#18181c] text-zinc-400 hover:text-white'
-                    }`}
+                  }`}
                 >
                   Safe
                 </button>
@@ -1407,26 +1518,17 @@ ${cssSnippet}
 
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-500 hover:bg-teal-400 active:scale-95 text-zinc-950 font-semibold text-xs transition shadow-md shadow-teal-500/15"
+                onClick={handleCopyRenderedImage}
+                disabled={exportingPng}
+                title="Copiar a imagem já renderizada com o filtro para colar (Ctrl+V) em outro app ou site"
+                className={`inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-semibold transition active:scale-95 disabled:opacity-50 ${
+                  copiedImg
+                    ? 'bg-teal-500/20 border-teal-400 text-teal-200'
+                    : 'bg-zinc-800 hover:bg-zinc-700 border-zinc-700 text-teal-300'
+                }`}
               >
-                <span>Foto</span>
+                <span>{copiedImg ? 'Copiada!' : 'Copiar Img'}</span>
               </button>
-              <button
-                type="button"
-                onClick={handlePasteFromClipboardButton}
-                title="Colar imagem copiada de outro site (ou pressione Ctrl+V)"
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 active:scale-95 border border-zinc-700 text-xs font-semibold text-teal-300 transition"
-              >
-                <span>Colar</span>
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => handleFile(e.target.files?.[0])}
-              />
 
               <button
                 type="button"
@@ -1463,13 +1565,15 @@ ${cssSnippet}
       <div className="flex-1 min-h-0 max-w-[1800px] w-full mx-auto p-2 sm:p-3 pb-20 lg:pb-3 flex flex-col lg:grid lg:grid-cols-12 gap-2.5 sm:gap-3">
         {/* COLUMN 1 (3 cols on Desktop; toggled via bottom tab bar on Mobile): Curated & Custom Presets + AI Prompt Box */}
         <aside
-          className={`order-2 lg:order-1 lg:col-span-3 min-h-0 flex-col gap-2.5 ${mobileSheetTab === 'presets' || mobileSheetTab === 'prompt' ? 'flex' : 'hidden lg:flex'
-            }`}
+          className={`order-2 lg:order-1 lg:col-span-3 min-h-0 flex-col gap-2.5 ${
+            mobileSheetTab === 'presets' || mobileSheetTab === 'prompt' ? 'flex' : 'hidden lg:flex'
+          }`}
         >
           {/* Curated Presets */}
           <div
-            className={`flex-1 min-h-0 bg-[#121215] border border-[#27272a] rounded-xl p-2.5 flex-col ${mobileSheetTab === 'presets' ? 'flex' : 'hidden lg:flex'
-              }`}
+            className={`flex-1 min-h-0 bg-[#121215] border border-[#27272a] rounded-xl p-2.5 flex-col ${
+              mobileSheetTab === 'presets' ? 'flex' : 'hidden lg:flex'
+            }`}
           >
             <div className="flex items-center justify-between mb-1.5 shrink-0">
               <h2 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
@@ -1485,10 +1589,11 @@ ${cssSnippet}
                 return (
                   <div
                     key={preset.id}
-                    className={`w-full px-3 py-2 lg:px-2.5 lg:py-1.5 rounded-lg border transition flex items-center justify-between gap-2 ${isActive
+                    className={`w-full px-3 py-2 lg:px-2.5 lg:py-1.5 rounded-lg border transition flex items-center justify-between gap-2 ${
+                      isActive
                         ? 'bg-zinc-900 border-teal-500/70 shadow-sm shadow-teal-500/10'
                         : 'bg-[#18181c] hover:bg-zinc-800/80 border-[#27272a]'
-                      }`}
+                    }`}
                   >
                     <button
                       type="button"
@@ -1513,10 +1618,11 @@ ${cssSnippet}
                         applyPreset(preset.name, preset.config);
                       }}
                       title={isDefault ? 'Preset padrão ativo' : 'Definir como preset padrão ao abrir'}
-                      className={`shrink-0 px-1.5 py-1 rounded text-[11px] transition ${isDefault
+                      className={`shrink-0 px-1.5 py-1 rounded text-[11px] transition ${
+                        isDefault
                           ? 'text-amber-400 bg-amber-500/15 border border-amber-500/30'
                           : 'text-zinc-500 hover:text-amber-300 hover:bg-zinc-800'
-                        }`}
+                      }`}
                     >
                       {isDefault ? '★' : '☆'}
                     </button>
@@ -1528,8 +1634,9 @@ ${cssSnippet}
 
           {/* Custom Presets */}
           <div
-            className={`shrink-0 bg-[#121215] border border-[#27272a] rounded-xl p-2.5 space-y-1.5 ${mobileSheetTab === 'presets' ? 'block' : 'hidden lg:block'
-              }`}
+            className={`shrink-0 bg-[#121215] border border-[#27272a] rounded-xl p-2.5 space-y-1.5 ${
+              mobileSheetTab === 'presets' ? 'block' : 'hidden lg:block'
+            }`}
           >
             <div className="flex items-center justify-between">
               <h2 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
@@ -1573,10 +1680,11 @@ ${cssSnippet}
                   return (
                     <div
                       key={`${item.name}-${idx}`}
-                      className={`inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md border text-[10px] transition ${isActive
+                      className={`inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md border text-[10px] transition ${
+                        isActive
                           ? 'bg-teal-950/50 border-teal-500 text-teal-200'
                           : 'bg-[#18181c] border-[#27272a] text-zinc-200 hover:border-zinc-600'
-                        }`}
+                      }`}
                     >
                       <button
                         type="button"
@@ -1592,8 +1700,9 @@ ${cssSnippet}
                           applyPreset(item.name, item.config);
                         }}
                         title={isDefault ? 'Preset padrão ativo' : 'Definir como preset padrão'}
-                        className={`w-3.5 h-3.5 rounded flex items-center justify-center ${isDefault ? 'text-amber-400' : 'text-zinc-500 hover:text-amber-300'
-                          }`}
+                        className={`w-3.5 h-3.5 rounded flex items-center justify-center ${
+                          isDefault ? 'text-amber-400' : 'text-zinc-500 hover:text-amber-300'
+                        }`}
                       >
                         {isDefault ? '★' : '☆'}
                       </button>
@@ -1614,8 +1723,9 @@ ${cssSnippet}
 
           {/* Prompt Textarea for Future AI Generation */}
           <div
-            className={`shrink-0 bg-[#121215] border border-[#27272a] rounded-xl p-2.5 space-y-1.5 ${mobileSheetTab === 'prompt' ? 'block' : 'hidden lg:block'
-              }`}
+            className={`shrink-0 bg-[#121215] border border-[#27272a] rounded-xl p-2.5 space-y-1.5 ${
+              mobileSheetTab === 'prompt' ? 'block' : 'hidden lg:block'
+            }`}
           >
             <div className="flex items-center justify-between">
               <label htmlFor={`prompt-textarea-${reactId}`} className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
@@ -1679,30 +1789,33 @@ ${cssSnippet}
               <button
                 type="button"
                 onClick={() => setCenterView('stage')}
-                className={`px-2.5 py-1.5 sm:py-1 rounded-md text-xs transition ${centerView === 'stage'
+                className={`px-2.5 py-1.5 sm:py-1 rounded-md text-xs transition ${
+                  centerView === 'stage'
                     ? 'font-semibold bg-zinc-800 text-white'
                     : 'font-medium text-zinc-400 hover:text-white'
-                  }`}
+                }`}
               >
                 Palco
               </button>
               <button
                 type="button"
                 onClick={() => setCenterView('gallery')}
-                className={`px-2.5 py-1.5 sm:py-1 rounded-md text-xs transition ${centerView === 'gallery'
+                className={`px-2.5 py-1.5 sm:py-1 rounded-md text-xs transition ${
+                  centerView === 'gallery'
                     ? 'font-semibold bg-zinc-800 text-amber-300'
                     : 'font-medium text-zinc-400 hover:text-white'
-                  }`}
+                }`}
               >
                 Grade ({CURATED_PRESETS.length})
               </button>
               <button
                 type="button"
                 onClick={() => setCenterView('code')}
-                className={`px-2.5 py-1.5 sm:py-1 rounded-md text-xs transition ${centerView === 'code'
+                className={`px-2.5 py-1.5 sm:py-1 rounded-md text-xs transition ${
+                  centerView === 'code'
                     ? 'font-semibold bg-zinc-800 text-teal-300'
                     : 'font-medium text-zinc-400 hover:text-white'
-                  }`}
+                }`}
               >
                 Código
               </button>
@@ -1714,16 +1827,18 @@ ${cssSnippet}
                   <button
                     type="button"
                     onClick={() => setFitMode('cover')}
-                    className={`px-2 py-1.5 sm:py-1 rounded-md text-[11px] transition ${fitMode === 'cover' ? 'font-semibold bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'
-                      }`}
+                    className={`px-2 py-1.5 sm:py-1 rounded-md text-[11px] transition ${
+                      fitMode === 'cover' ? 'font-semibold bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'
+                    }`}
                   >
                     Preencher
                   </button>
                   <button
                     type="button"
                     onClick={() => setFitMode('contain')}
-                    className={`px-2 py-1.5 sm:py-1 rounded-md text-[11px] transition ${fitMode === 'contain' ? 'font-semibold bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'
-                      }`}
+                    className={`px-2 py-1.5 sm:py-1 rounded-md text-[11px] transition ${
+                      fitMode === 'contain' ? 'font-semibold bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'
+                    }`}
                   >
                     Inteira
                   </button>
@@ -1733,16 +1848,18 @@ ${cssSnippet}
                   <button
                     type="button"
                     onClick={() => setViewMode('side')}
-                    className={`px-2 py-1.5 sm:py-1 rounded-md text-[11px] transition ${viewMode === 'side' ? 'font-semibold bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'
-                      }`}
+                    className={`px-2 py-1.5 sm:py-1 rounded-md text-[11px] transition ${
+                      viewMode === 'side' ? 'font-semibold bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'
+                    }`}
                   >
                     Lado
                   </button>
                   <button
                     type="button"
                     onClick={() => setViewMode('split')}
-                    className={`px-2 py-1.5 sm:py-1 rounded-md text-[11px] transition ${viewMode === 'split' ? 'font-semibold bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'
-                      }`}
+                    className={`px-2 py-1.5 sm:py-1 rounded-md text-[11px] transition ${
+                      viewMode === 'split' ? 'font-semibold bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'
+                    }`}
                   >
                     Split
                   </button>
@@ -1760,10 +1877,11 @@ ${cssSnippet}
                       key={tab}
                       type="button"
                       onClick={() => setCodeTab(tab)}
-                      className={`px-2 py-1 rounded-md text-[11px] transition ${codeTab === tab
+                      className={`px-2 py-1 rounded-md text-[11px] transition ${
+                        codeTab === tab
                           ? 'font-semibold bg-zinc-800 text-white'
                           : 'font-medium text-zinc-400 hover:text-white'
-                        }`}
+                      }`}
                     >
                       {tab === 'full' ? 'SVG+CSS' : tab === 'css' ? 'CSS' : 'JSON'}
                     </button>
@@ -1772,8 +1890,9 @@ ${cssSnippet}
                 <button
                   type="button"
                   onClick={handleCopyCode}
-                  className={`px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 border text-[11px] font-semibold transition ${copied ? 'border-teal-500 text-teal-300' : 'border-zinc-700 text-white'
-                    }`}
+                  className={`px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 border text-[11px] font-semibold transition ${
+                    copied ? 'border-teal-500 text-teal-300' : 'border-zinc-700 text-white'
+                  }`}
                 >
                   {copied ? 'Copiado!' : 'Copiar'}
                 </button>
@@ -1808,8 +1927,9 @@ ${cssSnippet}
                         }}
                         onTouchEnd={handleEndImagePan}
                         title="Arraste para reposicionar o enquadramento"
-                        className={`relative overflow-hidden rounded bg-black cursor-move touch-none ${aspectRatio === 'original' ? 'w-full h-full' : 'max-w-full max-h-full h-full'
-                          }`}
+                        className={`relative overflow-hidden rounded bg-black cursor-move touch-none ${
+                          aspectRatio === 'original' ? 'w-full h-full' : 'max-w-full max-h-full h-full'
+                        }`}
                       >
                         {imageSrc && (
                           <img
@@ -1835,7 +1955,13 @@ ${cssSnippet}
                     <div className="h-[220px] sm:h-[260px] lg:h-auto lg:flex-1 lg:min-h-[180px] flex items-center justify-center rounded-lg overflow-hidden bg-[#09090b] border border-zinc-700/80 shadow-xl p-1">
                       <div
                         style={stageAspectStyle}
-                        onMouseDown={(e) => handleStartImagePan(e.clientX, e.clientY)}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          setContextMenu({ x: e.clientX, y: e.clientY });
+                        }}
+                        onMouseDown={(e) => {
+                          if (e.button === 0) handleStartImagePan(e.clientX, e.clientY);
+                        }}
                         onMouseMove={(e) => handleMoveImagePan(e.clientX, e.clientY)}
                         onMouseUp={handleEndImagePan}
                         onMouseLeave={handleEndImagePan}
@@ -1846,9 +1972,10 @@ ${cssSnippet}
                           if (e.touches[0]) handleMoveImagePan(e.touches[0].clientX, e.touches[0].clientY);
                         }}
                         onTouchEnd={handleEndImagePan}
-                        title="Arraste para reposicionar o enquadramento"
-                        className={`relative overflow-hidden rounded bg-black cursor-move touch-none ${aspectRatio === 'original' ? 'w-full h-full' : 'max-w-full max-h-full h-full'
-                          }`}
+                        title="Arraste para reposicionar • Botão direito para copiar imagem renderizada"
+                        className={`relative overflow-hidden rounded bg-black cursor-move touch-none ${
+                          aspectRatio === 'original' ? 'w-full h-full' : 'max-w-full max-h-full h-full'
+                        }`}
                       >
                         {imageSrc && (
                           <img
@@ -1892,9 +2019,15 @@ ${cssSnippet}
                   </div>
                   <div
                     ref={splitContainerRef}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setContextMenu({ x: e.clientX, y: e.clientY });
+                    }}
                     onMouseDown={(e) => {
-                      isDraggingSplitRef.current = true;
-                      updateSplitFromClientX(e.clientX);
+                      if (e.button === 0) {
+                        isDraggingSplitRef.current = true;
+                        updateSplitFromClientX(e.clientX);
+                      }
                     }}
                     onMouseMove={(e) => {
                       if (isDraggingSplitRef.current) updateSplitFromClientX(e.clientX);
@@ -1965,10 +2098,11 @@ ${cssSnippet}
                       key={`pill-${preset.id}`}
                       type="button"
                       onClick={() => applyPreset(preset.name, preset.config)}
-                      className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] transition ${isActive
+                      className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] transition ${
+                        isActive
                           ? 'bg-teal-950/60 border-teal-400 text-teal-200 font-semibold'
                           : 'bg-[#09090b] border-[#27272a] text-zinc-300'
-                        }`}
+                      }`}
                     >
                       <span className="w-2 h-2 rounded-full" style={{ backgroundColor: preset.badgeColor }} />
                       <span>{preset.name.split('(')[0].trim()}</span>
@@ -2003,8 +2137,9 @@ ${cssSnippet}
                       applyPreset(preset.name, preset.config);
                       setCenterView('stage');
                     }}
-                    className={`group rounded-lg border p-1.5 text-left transition flex flex-col bg-[#09090b] ${isActive ? 'border-teal-400 ring-1 ring-teal-400/50' : 'border-[#27272a] hover:border-zinc-500'
-                      }`}
+                    className={`group rounded-lg border p-1.5 text-left transition flex flex-col bg-[#09090b] ${
+                      isActive ? 'border-teal-400 ring-1 ring-teal-400/50' : 'border-[#27272a] hover:border-zinc-500'
+                    }`}
                   >
                     <div className="relative aspect-[4/3] w-full rounded overflow-hidden bg-black mb-1.5">
                       {imageSrc && (
@@ -2041,8 +2176,9 @@ ${cssSnippet}
 
         {/* COLUMN 3 (4 cols on Desktop; toggled via bottom tab bar on Mobile): Fine-Tuning Controls */}
         <aside
-          className={`order-3 lg:col-span-4 min-h-0 bg-[#121215] border border-[#27272a] rounded-xl p-3 flex-col ${mobileSheetTab === 'adjust' || mobileSheetTab === 'frame' ? 'flex' : 'hidden lg:flex'
-            }`}
+          className={`order-3 lg:col-span-4 min-h-0 bg-[#121215] border border-[#27272a] rounded-xl p-3 flex-col ${
+            mobileSheetTab === 'adjust' || mobileSheetTab === 'frame' ? 'flex' : 'hidden lg:flex'
+          }`}
         >
           <div className="shrink-0 flex items-center justify-between border-b border-[#27272a] pb-2 mb-2.5">
             <h2 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
@@ -2102,11 +2238,13 @@ ${cssSnippet}
                               : config.colorPreset,
                         })
                       }
-                      className={`px-2 py-2 lg:py-1.5 rounded-lg border text-xs lg:text-[11px] transition ${'span' in m ? m.span : ''
-                        } ${active
+                      className={`px-2 py-2 lg:py-1.5 rounded-lg border text-xs lg:text-[11px] transition ${
+                        'span' in m ? m.span : ''
+                      } ${
+                        active
                           ? 'border-teal-500 bg-teal-950/40 font-semibold text-teal-300'
                           : 'border-[#27272a] bg-[#09090b] font-medium text-zinc-300 hover:border-zinc-500'
-                        }`}
+                      }`}
                     >
                       {m.label}
                     </button>
@@ -2117,8 +2255,9 @@ ${cssSnippet}
 
             {/* Image Repositioning & Zoom Box */}
             <div
-              className={`rounded-lg bg-[#09090b] border border-[#27272a] p-2.5 lg:p-2 space-y-2 lg:space-y-1.5 ${mobileSheetTab === 'frame' ? 'block' : 'hidden lg:block'
-                }`}
+              className={`rounded-lg bg-[#09090b] border border-[#27272a] p-2.5 lg:p-2 space-y-2 lg:space-y-1.5 ${
+                mobileSheetTab === 'frame' ? 'block' : 'hidden lg:block'
+              }`}
             >
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-300">
@@ -2191,8 +2330,9 @@ ${cssSnippet}
             {/* Duotone Color Pickers */}
             {config.spotMode === 'fullcolor' && config.colorPreset === 'vectorduotone' && (
               <div
-                className={`rounded-lg bg-[#09090b] border border-pink-500/30 p-2.5 lg:p-2 space-y-2 lg:space-y-1.5 ${mobileSheetTab === 'adjust' ? 'block' : 'hidden lg:block'
-                  }`}
+                className={`rounded-lg bg-[#09090b] border border-pink-500/30 p-2.5 lg:p-2 space-y-2 lg:space-y-1.5 ${
+                  mobileSheetTab === 'adjust' ? 'block' : 'hidden lg:block'
+                }`}
               >
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-pink-300">
@@ -2245,8 +2385,9 @@ ${cssSnippet}
 
             {/* Compact 2-Column Tactical Sliders */}
             <div
-              className={`grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-3 lg:gap-y-2.5 pt-1 ${mobileSheetTab === 'adjust' ? 'grid' : 'hidden lg:grid'
-                }`}
+              className={`grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-3 lg:gap-y-2.5 pt-1 ${
+                mobileSheetTab === 'adjust' ? 'grid' : 'hidden lg:grid'
+              }`}
             >
               <div className="space-y-1">
                 <div className="flex justify-between text-xs lg:text-[11px]">
@@ -2449,16 +2590,47 @@ ${cssSnippet}
               key={tab.id}
               type="button"
               onClick={() => setMobileSheetTab(tab.id)}
-              className={`py-2 rounded-lg text-xs font-semibold transition active:scale-95 ${active
+              className={`py-2 rounded-lg text-xs font-semibold transition active:scale-95 ${
+                active
                   ? 'bg-teal-500/20 text-teal-300 border border-teal-500/40'
                   : 'text-zinc-400 hover:text-white'
-                }`}
+              }`}
             >
               {tab.label}
             </button>
           );
         })}
       </nav>
+
+      {/* Context Menu ao clicar com botão direito na imagem estilizada */}
+      {contextMenu && (
+        <div
+          style={{
+            top: Math.min(contextMenu.y, typeof window !== 'undefined' ? window.innerHeight - 110 : contextMenu.y),
+            left: Math.min(contextMenu.x, typeof window !== 'undefined' ? window.innerWidth - 230 : contextMenu.x),
+          }}
+          className="fixed z-50 w-56 rounded-xl bg-[#18181c] border border-zinc-700 shadow-2xl p-1.5 text-xs text-zinc-100"
+        >
+          <button
+            type="button"
+            onClick={handleCopyRenderedImage}
+            className="w-full text-left px-3 py-2 rounded-lg hover:bg-teal-500/15 hover:text-teal-300 font-semibold flex items-center justify-between transition"
+          >
+            <span>Copiar imagem renderizada</span>
+            <span className="text-[10px] font-mono text-zinc-400">PNG</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadPng}
+            className="w-full text-left px-3 py-2 rounded-lg hover:bg-zinc-800 text-zinc-300 flex items-center justify-between transition"
+          >
+            <span>Baixar arquivo .PNG</span>
+            <span className="text-[10px] font-mono text-zinc-400">
+              {aspectRatio === 'original' ? 'RAW' : aspectRatio}
+            </span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }
