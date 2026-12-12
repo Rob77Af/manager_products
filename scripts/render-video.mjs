@@ -26,39 +26,55 @@ async function fetchPost() {
   return json.post;
 }
 
-async function generateSceneImage(prompt, outPath) {
-  if (!GEMINI_API_KEY) return false;
-  try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-image:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                {
-                  text: `Vertical 9:16 Formula 1 broadcast noir photography, dark dramatic lighting, subtle gold accents, no text, no watermark: ${prompt}`,
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            responseModalities: ["IMAGE"],
-          },
-        }),
-      }
-    );
-    if (!res.ok) return false;
-    const data = await res.json();
-    const imgPart = data.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
-    if (!imgPart?.inlineData?.data) return false;
-    fs.writeFileSync(outPath, Buffer.from(imgPart.inlineData.data, "base64"));
-    return true;
-  } catch {
+async function generateSceneImage(prompt, outPath, sceneIndex) {
+  if (!GEMINI_API_KEY) {
+    console.warn(`[scene ${sceneIndex}] GEMINI_API_KEY missing, using fallback image.`);
     return false;
   }
+
+  const modelsToTry = ["gemini-nano-banana-2.1", "gemini-3.1-flash-lite-image"];
+  for (const model of modelsToTry) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  {
+                    text: `Create a high-contrast vertical 9:16 editorial Formula 1 photograph in dark broadcast noir style with subtle gold rim lighting, zero text, zero watermark: ${prompt}`,
+                  },
+                ],
+              },
+            ],
+            generationConfig: {
+              responseModalities: ["TEXT", "IMAGE"],
+            },
+          }),
+        }
+      );
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        console.warn(`[scene ${sceneIndex}] Model ${model} failed (HTTP ${res.status}): ${errText.slice(0, 200)}`);
+        continue;
+      }
+      const data = await res.json();
+      const imgPart = data.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+      if (!imgPart?.inlineData?.data) {
+        console.warn(`[scene ${sceneIndex}] Model ${model} returned no inlineData image.`);
+        continue;
+      }
+      fs.writeFileSync(outPath, Buffer.from(imgPart.inlineData.data, "base64"));
+      console.log(`[scene ${sceneIndex}] Generated image via ${model}`);
+      return true;
+    } catch (err) {
+      console.warn(`[scene ${sceneIndex}] Model ${model} exception:`, err?.message || err);
+    }
+  }
+  return false;
 }
 
 function createFallbackImage(outPath) {
@@ -97,7 +113,7 @@ async function main() {
   for (let i = 0; i < scenes.length; i++) {
     const scene = scenes[i];
     const imgPath = path.join(workDir, `scene_${i}.png`);
-    const ok = await generateSceneImage(scene.visualPrompt || post.title, imgPath);
+    const ok = await generateSceneImage(scene.visualPrompt || post.title, imgPath, i + 1);
     if (!ok) {
       createFallbackImage(imgPath);
     }
