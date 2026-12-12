@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { ImagePlus, Pencil, X } from "lucide-react";
+import { ImagePlus, Pencil, Search, Upload, X } from "lucide-react";
 import { updateSceneImageAction } from "@/app/actions/social";
 import GraphicStyleWorkbench from "@/components/graphic-style-workbench";
 
@@ -132,14 +132,27 @@ function SceneRow({ postId, scene, index }: { postId: string; scene: Scene; inde
           </span>{" "}
           {scene.narration}
           <p className="text-[10px] text-zinc-500">Sugestão visual: {scene.visualPrompt}</p>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <a
+              href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(
+                `${scene.onScreenText || scene.narration.slice(0, 70)} Formula 1 F1`
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded border border-teal-500/40 bg-teal-500/10 px-2.5 py-0.5 text-[10px] font-medium text-teal-300 hover:bg-teal-500/20 inline-flex items-center gap-1"
+              title="Buscar imagens na internet com o contexto desta cena"
+            >
+              <Search className="h-2.5 w-2.5" />
+              Buscar Imagem
+            </a>
             <button
               type="button"
               disabled={isPending}
               onClick={() => inputRef.current?.click()}
-              className="rounded border border-zinc-700 px-2 py-0.5 text-[10px] text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+              className="rounded border border-zinc-700 px-2 py-0.5 text-[10px] text-zinc-200 hover:bg-zinc-800 inline-flex items-center gap-1 cursor-pointer"
             >
-              {isPending ? "Salvando..." : preview ? "Trocar imagem" : "Enviar imagem"}
+              <Upload className="h-2.5 w-2.5" />
+              {isPending ? "Salvando..." : preview ? "Trocar arquivo" : "Abrir arquivo"}
             </button>
             {preview && (
               <button
