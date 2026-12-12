@@ -1,0 +1,33 @@
+name: Render Video MP4 (9:16)
+
+on:
+  workflow_dispatch:
+    inputs:
+      social_post_id:
+        description: "ID do Video Kit em /social"
+        required: true
+
+jobs:
+  render-mp4:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - name: Render 9:16 MP4 Video
+        env:
+          MANAGER_URL: ${{ secrets.MANAGER_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SOCIAL_POST_ID: ${{ github.event.inputs.social_post_id }}
+          GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/render-video.mjs
+      - name: Upload Rendered MP4 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ts1-video-${{ github.event.inputs.social_post_id }}
+          path: tmp_render/*.mp4
+          retention-days: 14

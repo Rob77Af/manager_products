@@ -306,6 +306,24 @@ export function SocialManager({ projects, initialPosts }: SocialManagerProps) {
                           Legendas (.srt)
                         </a>
                       )}
+                      {post.mediaUrl ? (
+                        <a
+                          href={post.mediaUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-lg bg-emerald-600/20 border border-emerald-500/30 px-2.5 py-1 text-[11px] text-emerald-300 hover:bg-emerald-600/30 inline-flex items-center gap-1"
+                        >
+                          <Download className="h-3 w-3" />
+                          Baixar MP4 (GitHub)
+                        </a>
+                      ) : (
+                        <span
+                          className="rounded-lg border border-zinc-800 px-2 py-1 text-[10px] text-zinc-400 select-all"
+                          title="Use este ID no workflow Render Video MP4 do GitHub Actions"
+                        >
+                          ID: {post.id}
+                        </span>
+                      )}
                     </div>
                   )}
                   {Array.isArray(post.scenesJson) && post.scenesJson.length > 0 && (
