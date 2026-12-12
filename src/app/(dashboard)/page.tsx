@@ -9,6 +9,9 @@ import {
 } from "lucide-react";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { apiKeys, auditLogs, projects } from "@/db/schema";
+import { DefaultProjectButton } from "@/components/default-project-button";
+
+export const dynamic = "force-dynamic";
 
 export default async function OverviewPage() {
   if (!isDatabaseConfigured()) {
@@ -118,7 +121,10 @@ export default async function OverviewPage() {
                     <h3 className="font-semibold text-zinc-100">{project.name}</h3>
                     <p className="text-xs text-zinc-400 font-mono">{project.slug}</p>
                   </div>
-                  <StatusBadge status={project.status} />
+                  <div className="flex items-center gap-2">
+                    <DefaultProjectButton projectId={project.id} />
+                    <StatusBadge status={project.status} />
+                  </div>
                 </div>
                 <p className="text-xs text-zinc-400 truncate">{project.baseUrl}</p>
                 <div className="flex items-center justify-between text-xs text-zinc-500 pt-2 border-t border-zinc-800/80">
