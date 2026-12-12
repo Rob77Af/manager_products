@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { CalendarDays, Plus, Sparkles, Trash2 } from "lucide-react";
 import type { Project, WorkAgendaEntry } from "@/db/schema";
+import { useDefaultProject } from "@/hooks/use-default-project";
 import {
   deleteAgendaEntryAction,
   runMorningBriefingAction,
@@ -15,7 +16,7 @@ interface AgendaManagerProps {
 }
 
 export function AgendaManager({ projects, initialEntries }: AgendaManagerProps) {
-  const [selectedProjectId, setSelectedProjectId] = useState(projects[0]?.id ?? "");
+  const { selectedProjectId, setSelectedProjectId } = useDefaultProject(projects);
   const [workDate, setWorkDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
