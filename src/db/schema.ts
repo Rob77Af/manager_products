@@ -265,6 +265,20 @@ export const socialPosts = pgTable(
     hashtags: text("hashtags").array().notNull().default([]),
     mediaUrl: text("media_url").notNull().default(""),
     publishedUrl: text("published_url").notNull().default(""),
+    scenesJson: jsonb("scenes_json")
+      .$type<
+        Array<{
+          startSec: number;
+          endSec: number;
+          narration: string;
+          visualPrompt: string;
+          onScreenText: string;
+        }>
+      >()
+      .notNull()
+      .default([]),
+    subtitlesSrt: text("subtitles_srt").notNull().default(""),
+    audioDataUrl: text("audio_data_url").notNull().default(""),
     status: socialStatusEnum("status").notNull().default("draft"),
     scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
     publishedAt: timestamp("published_at", { withTimezone: true }),

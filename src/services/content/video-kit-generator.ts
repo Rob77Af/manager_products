@@ -1,0 +1,243 @@
+import { sanitizeEditorialText } from "./editorial-sanitizer";
+
+export interface VideoScene {
+  startSec: number;
+  endSec: number;
+  narration: string;
+  visualPrompt: string;
+  onScreenText: string;
+}
+
+export interface GeneratedVideoKit {
+  title: string;
+  caption: string;
+  scriptMd: string;
+  scenes: VideoScene[];
+  subtitlesSrt: string;
+  audioDataUrl: string;
+  hashtags: string[];
+  usedAi: boolean;
+  usedTts: boolean;
+}
+
+function formatSrtTime(totalSeconds: number): string {
+  const sec = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(sec / 3600);
+  const mins = Math.floor((sec % 3600) / 60);
+  const secs = sec % 60;
+  return `${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")},000`;
+}
+
+function buildSrtFromScenes(scenes: VideoScene[]): string {
+  return scenes
+    .map((scene, idx) => {
+      const start = formatSrtTime(scene.startSec);
+      const end = formatSrtTime(scene.endSec);
+      const text = scene.onScreenText || scene.narration;
+      return `${idx + 1}\n${start} --> ${end}\n${text}`;
+    })
+    .join("\n\n");
+}
+
+function pcmBase64ToWavDataUrl(pcmBase64: string, sampleRate = 24000): string {
+  const pcmBuffer = Buffer.from(pcmBase64, "base64");
+  const numChannels = 1;
+  const bitsPerSample = 16;
+  const byteRate = (sampleRate * numChannels * bitsPerSample) / 8;
+  const blockAlign = (numChannels * bitsPerSample) / 8;
+  const dataSize = pcmBuffer.length;
+  const header = Buffer.alloc(44);
+
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + dataSize, 4);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(numChannels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(dataSize, 40);
+
+  const wavBuffer = Buffer.concat([header, pcmBuffer]);
+  return `data:audio/wav;base64,${wavBuffer.toString("base64")}`;
+}
+
+async function synthesizeNarrationTts(narrationText: string, apiKey: string): Promise<string> {
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                {
+                  text: `Narre em Português do Brasil com tom firme, dinâmico e jornalístico de broadcast de Fórmula 1:\n\n${narrationText}`,
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            responseModalities: ["AUDIO"],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: "Charon" },
+              },
+            },
+          },
+        }),
+      }
+    );
+
+    if (!res.ok) return "";
+    const data = (await res.json()) as {
+      candidates?: Array<{
+        content?: {
+          parts?: Array<{
+            inlineData?: { mimeType?: string; data?: string };
+          }>;
+        };
+      }>;
+    };
+
+    const inline = data.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
+    if (!inline?.data) return "";
+
+    const mime = (inline.mimeType || "").toLowerCase();
+    if (mime.includes("pcm") || mime.includes("l16")) {
+      return pcmBase64ToWavDataUrl(inline.data, 24000);
+    }
+    return `data:${inline.mimeType || "audio/wav"};base64,${inline.data}`;
+  } catch {
+    return "";
+  }
+}
+
+export async function generateVideoKitFromBlog(input: {
+  title: string;
+  deck: string;
+  contentMd: string;
+}): Promise<GeneratedVideoKit> {
+  const cleanTitle = sanitizeEditorialText(input.title);
+  const cleanDeck = sanitizeEditorialText(input.deck);
+
+  let scenes: VideoScene[] = [
+    {
+      startSec: 0,
+      endSec: 4,
+      narration: cleanTitle,
+      visualPrompt: "Cinematic dark F1 pitwall broadcast shot, dramatic lighting, vertical 9:16",
+      onScreenText: cleanTitle.slice(0, 80),
+    },
+    {
+      startSec: 4,
+      endSec: 20,
+      narration: cleanDeck || sanitizeEditorialText(input.contentMd.slice(0, 260)),
+      visualPrompt: "Close-up Formula 1 telemetry screens and paddock garage, noir aesthetic, 9:16",
+      onScreenText: (cleanDeck || cleanTitle).slice(0, 90),
+    },
+    {
+      startSec: 20,
+      endSec: 35,
+      narration:
+        "Os detalhes completos, fontes oficiais e impactos na temporada já estão no ar no Strategic Daily do TS1.",
+      visualPrompt: "Formula 1 car speeding down pit straight at dusk, gold accents, vertical 9:16",
+      onScreenText: "Leia a matéria completa no Strategic Daily",
+    },
+  ];
+  let caption = `${cleanTitle}\n\n${cleanDeck}\n\nAcompanhe a cobertura completa no Strategic Daily do TS1.`;
+  let hashtags = ["#F1", "#Formula1", "#Shorts", "#TS1"];
+  let usedAi = false;
+
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const model = process.env.GEMINI_MODEL?.trim() || "gemini-4-hydrogen";
+
+  if (apiKey) {
+    try {
+      const prompt = [
+        "Você é um roteirista de vídeos curtos verticais (9:16, 30 a 45 segundos) de Fórmula 1 para TikTok, YouTube Shorts e Reels.",
+        "REGRAS OBRIGATÓRIAS:",
+        "- Escreva em Português do Brasil direto, dinâmico e sem emojis.",
+        "- Formate QUALQUER nome de pessoa no padrão MAIÚSCULO INICIAL.SOBRENOME (ex.: A.NEWEY, M.VERSTAPPEN, L.HAMILTON, J.WHEATLEY).",
+        "- Crie entre 4 e 5 cenas sequenciais somando entre 30 e 45 segundos.",
+        'Retorne JSON válido: {"caption": string, "hashtags": string[], "scenes": [{"startSec": number, "endSec": number, "narration": string, "visualPrompt": string, "onScreenText": string}]}',
+        `Título: ${cleanTitle}`,
+        `Deck: ${cleanDeck}`,
+        `Matéria: ${sanitizeEditorialText(input.contentMd).slice(0, 2800)}`,
+      ].join("\n\n");
+
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: "application/json", temperature: 0.4 },
+          }),
+        }
+      );
+
+      if (res.ok) {
+        const data = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (raw) {
+          const parsed = JSON.parse(raw) as {
+            caption?: string;
+            hashtags?: string[];
+            scenes?: VideoScene[];
+          };
+          if (Array.isArray(parsed.scenes) && parsed.scenes.length >= 2) {
+            scenes = parsed.scenes.map((s) => ({
+              startSec: Number(s.startSec) || 0,
+              endSec: Number(s.endSec) || 8,
+              narration: sanitizeEditorialText(String(s.narration || "")),
+              visualPrompt: String(s.visualPrompt || "").trim(),
+              onScreenText: sanitizeEditorialText(String(s.onScreenText || "")),
+            }));
+            usedAi = true;
+          }
+          if (parsed.caption) caption = sanitizeEditorialText(parsed.caption);
+          if (Array.isArray(parsed.hashtags) && parsed.hashtags.length > 0) {
+            hashtags = parsed.hashtags
+              .filter((h) => typeof h === "string")
+              .map((h) => (h.startsWith("#") ? h : `#${h}`))
+              .slice(0, 10);
+          }
+        }
+      }
+    } catch {
+      // Usa fallback determinístico
+    }
+  }
+
+  const fullNarration = scenes.map((s) => s.narration).join(" ");
+  const scriptMd = scenes
+    .map(
+      (s, i) =>
+        `### Cena ${i + 1} (${s.startSec}s–${s.endSec}s)\n**Texto na tela:** ${s.onScreenText}\n**Narração:** ${s.narration}\n**Visual (prompt):** ${s.visualPrompt}`
+    )
+    .join("\n\n");
+  const subtitlesSrt = buildSrtFromScenes(scenes);
+  const audioDataUrl = apiKey ? await synthesizeNarrationTts(fullNarration, apiKey) : "";
+
+  return {
+    title: `Video Kit 9:16: ${cleanTitle}`,
+    caption,
+    scriptMd,
+    scenes,
+    subtitlesSrt,
+    audioDataUrl,
+    hashtags,
+    usedAi,
+    usedTts: Boolean(audioDataUrl),
+  };
+}

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { auditLogs, blogPosts, socialPosts } from "@/db/schema";
 import { sanitizeEditorialText } from "@/services/content/editorial-sanitizer";
+import { generateVideoKitFromBlog } from "@/services/content/video-kit-generator";
 
 const saveSocialSchema = z.object({
   id: z.string().uuid().optional(),
@@ -214,4 +215,61 @@ export async function generateSocialPackFromBlogAction(blogPostId: string) {
 
   revalidatePath("/social");
   return { ok: true as const, summary: "Social Pack criado (TikTok/Shorts, Instagram e X) em /social!" };
+}
+
+export async function generateVideoKitFromBlogAction(blogPostId: string) {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+
+  const db = getDb();
+  const [post] = await db
+    .select()
+    .from(blogPosts)
+    .where(eq(blogPosts.id, blogPostId))
+    .limit(1);
+
+  if (!post) {
+    return { ok: false as const, error: "Matéria não encontrada." };
+  }
+
+  const kit = await generateVideoKitFromBlog({
+    title: post.title,
+    deck: post.deck,
+    contentMd: post.contentMd,
+  });
+
+  await db.insert(socialPosts).values({
+    projectId: post.projectId,
+    blogPostId: post.id,
+    platform: "tiktok",
+    format: "short",
+    title: kit.title,
+    caption: kit.caption,
+    scriptMd: kit.scriptMd,
+    hashtags: kit.hashtags,
+    scenesJson: kit.scenes,
+    subtitlesSrt: kit.subtitlesSrt,
+    audioDataUrl: kit.audioDataUrl,
+    status: "draft",
+  });
+
+  await db.insert(auditLogs).values({
+    projectId: post.projectId,
+    source: "admin",
+    action: "video_kit_generated",
+    status: "ok",
+    payload: {
+      blogPostId: post.id,
+      scenesCount: kit.scenes.length,
+      usedAi: kit.usedAi,
+      usedTts: kit.usedTts,
+    },
+  });
+
+  revalidatePath("/social");
+  return {
+    ok: true as const,
+    summary: `Video Kit 9:16 criado em /social (${kit.scenes.length} cenas${kit.usedTts ? " + áudio TTS PT-BR" : ""})!`,
+  };
 }

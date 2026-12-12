@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Check, Plus, Share2, Trash2 } from "lucide-react";
+import { Check, Download, Plus, Share2, Trash2 } from "lucide-react";
 import type { Project, SocialPost } from "@/db/schema";
 import { useDefaultProject } from "@/hooks/use-default-project";
 import {
@@ -284,6 +284,49 @@ export function SocialManager({ projects, initialPosts }: SocialManagerProps) {
                   </div>
                   {post.caption && (
                     <p className="text-xs text-zinc-400 mt-1 line-clamp-2">{post.caption}</p>
+                  )}
+                  {post.audioDataUrl && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <audio controls src={post.audioDataUrl} className="h-8 max-w-full" />
+                      <a
+                        href={post.audioDataUrl}
+                        download={`narracao-${post.id.slice(0, 8)}.wav`}
+                        className="rounded-lg border border-zinc-700 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800 inline-flex items-center gap-1"
+                      >
+                        <Download className="h-3 w-3" />
+                        Áudio (.wav)
+                      </a>
+                      {post.subtitlesSrt && (
+                        <a
+                          href={`data:text/plain;charset=utf-8,${encodeURIComponent(post.subtitlesSrt)}`}
+                          download={`legendas-${post.id.slice(0, 8)}.srt`}
+                          className="rounded-lg border border-zinc-700 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800 inline-flex items-center gap-1"
+                        >
+                          <Download className="h-3 w-3" />
+                          Legendas (.srt)
+                        </a>
+                      )}
+                    </div>
+                  )}
+                  {Array.isArray(post.scenesJson) && post.scenesJson.length > 0 && (
+                    <details className="mt-2">
+                      <summary className="text-[11px] text-indigo-300 cursor-pointer">
+                        Ver Storyboard ({post.scenesJson.length} cenas)
+                      </summary>
+                      <div className="mt-2 space-y-1.5 pl-2 border-l border-zinc-800">
+                        {post.scenesJson.map((scene, idx) => (
+                          <div key={idx} className="text-[11px] text-zinc-300">
+                            <span className="text-amber-300 font-semibold">
+                              [{scene.startSec}s–{scene.endSec}s]
+                            </span>{" "}
+                            {scene.narration}
+                            <p className="text-[10px] text-zinc-500">
+                              Visual: {scene.visualPrompt}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
                   )}
                 </div>
 

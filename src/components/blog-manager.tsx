@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Check, Eye, FileText, Pencil, Plus, Share2, Sparkles, Star, Trash2 } from "lucide-react";
+import { Check, Eye, FileText, Film, Pencil, Plus, Share2, Sparkles, Star, Trash2 } from "lucide-react";
 import type { BlogPost, Project } from "@/db/schema";
 import { useDefaultProject } from "@/hooks/use-default-project";
 import {
@@ -10,7 +10,10 @@ import {
   saveBlogPostAction,
   updateBlogStatusAction,
 } from "@/app/actions/blog";
-import { generateSocialPackFromBlogAction } from "@/app/actions/social";
+import {
+  generateSocialPackFromBlogAction,
+  generateVideoKitFromBlogAction,
+} from "@/app/actions/social";
 
 interface BlogManagerProps {
   projects: Project[];
@@ -441,6 +444,26 @@ export function BlogManager({
                   >
                     <Share2 className="h-3.5 w-3.5" />
                     Social Pack
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() =>
+                      startTransition(async () => {
+                        setError(null);
+                        const res = await generateVideoKitFromBlogAction(post.id);
+                        if (!res.ok) {
+                          setError(res.error);
+                        } else {
+                          setAutomationNotice(res.summary);
+                        }
+                      })
+                    }
+                    className="rounded-lg bg-amber-600/20 px-2.5 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-600/30 flex items-center gap-1 cursor-pointer"
+                    title="Gerar Video Kit 9:16 (roteiro cena-a-cena + áudio TTS + legendas SRT)"
+                  >
+                    <Film className="h-3.5 w-3.5" />
+                    Gerar Vídeo
                   </button>
                   {post.status !== "published" && (
                     <button
