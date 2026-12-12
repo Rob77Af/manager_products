@@ -50,6 +50,10 @@ export interface GraphicStyleWorkbenchProps {
   defaultPresetName?: string;
   /** Callback opcional disparado quando o usuário exporta a imagem processada em PNG */
   onExportImage?: (dataUrl: string, presetName: string) => void;
+  /** Rótulo customizado para o botão principal de exportação (ex: "Salvar na Cena") */
+  exportButtonLabel?: string;
+  /** Quando true, dispara apenas onExportImage sem baixar arquivo PNG no navegador */
+  skipDownload?: boolean;
   /** Callback opcional para conectar um gerador de imagens por IA no seu projeto Next.js */
   onGeneratePrompt?: (prompt: string, aspectRatio: OutputAspectRatio, activePreset: CuratedPreset | null) => void | Promise<void>;
   /** Classes extras para o container raiz */
@@ -551,6 +555,8 @@ export default function GraphicStyleWorkbench({
   initialImage,
   defaultPresetName,
   onExportImage,
+  exportButtonLabel,
+  skipDownload = false,
   onGeneratePrompt,
   className = '',
 }: GraphicStyleWorkbenchProps) {
@@ -1159,11 +1165,13 @@ ${cssSnippet}
         onExportImage(dataUrl, activePresetName);
       }
 
-      const ratioSlug = aspectRatio === 'original' ? 'orig' : aspectRatio.replace(':', 'x');
-      const link = document.createElement('a');
-      link.download = `${activePresetName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${ratioSlug}.png`;
-      link.href = dataUrl;
-      link.click();
+      if (!skipDownload) {
+        const ratioSlug = aspectRatio === 'original' ? 'orig' : aspectRatio.replace(':', 'x');
+        const link = document.createElement('a');
+        link.download = `${activePresetName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${ratioSlug}.png`;
+        link.href = dataUrl;
+        link.click();
+      }
     } finally {
       setExportingPng(false);
       setContextMenu(null);
@@ -1539,7 +1547,7 @@ ${cssSnippet}
                 <span>
                   {exportingPng
                     ? '...'
-                    : `PNG${aspectRatio === 'original' ? '' : ` ${aspectRatio}`}`}
+                    : exportButtonLabel || `PNG${aspectRatio === 'original' ? '' : ` ${aspectRatio}`}`}
                 </span>
               </button>
 

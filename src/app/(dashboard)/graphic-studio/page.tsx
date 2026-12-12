@@ -1,4 +1,4 @@
-import GraphicStyleWorkbench from "@/components/GraphicStyleWorkbench";
+import GraphicStyleWorkbench from "@/components/graphic-style-workbench";
 
 export default function GraphicStudioPage() {
   return (
