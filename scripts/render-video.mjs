@@ -88,6 +88,8 @@ function createFallbackImage(outPath) {
     "drawbox=x=0:y=0:w=1080:h=24:color=0xF5C518:t=fill,drawbox=x=0:y=1896:w=1080:h=24:color=0xF5C518:t=fill",
     "-frames:v",
     "1",
+    "-update",
+    "1",
     outPath,
   ]);
 }
@@ -113,7 +115,18 @@ async function main() {
   for (let i = 0; i < scenes.length; i++) {
     const scene = scenes[i];
     const imgPath = path.join(workDir, `scene_${i}.png`);
-    const ok = await generateSceneImage(scene.visualPrompt || post.title, imgPath, i + 1);
+    let ok = false;
+    if (typeof scene.imageDataUrl === "string" && scene.imageDataUrl.startsWith("data:image/")) {
+      const base64 = scene.imageDataUrl.replace(/^data:image\/[^;]+;base64,/, "");
+      const rawPath = path.join(workDir, `scene_${i}_upload`);
+      fs.writeFileSync(rawPath, Buffer.from(base64, "base64"));
+      execFileSync("ffmpeg", ["-y", "-i", rawPath, "-frames:v", "1", "-update", "1", imgPath]);
+      console.log(`[scene ${i + 1}] Using image uploaded in Manager Products`);
+      ok = true;
+    }
+    if (!ok) {
+      ok = await generateSceneImage(scene.visualPrompt || post.title, imgPath, i + 1);
+    }
     if (!ok) {
       createFallbackImage(imgPath);
     }

@@ -281,3 +281,47 @@ export async function generateVideoKitFromBlogAction(blogPostId: string) {
     summary: `Video Kit 9:16 criado em /social (${kit.scenes.length} cenas${kit.usedTts ? " + áudio TTS PT-BR" : ""})!`,
   };
 }
+
+const MAX_SCENE_IMAGE_BYTES = 900_000;
+
+export async function updateSceneImageAction(
+  postId: string,
+  sceneIndex: number,
+  imageDataUrl: string
+) {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+  if (imageDataUrl && !/^data:image\/(jpeg|png|webp);base64,/.test(imageDataUrl)) {
+    return { ok: false as const, error: "Formato de imagem inválido (use JPG, PNG ou WEBP)." };
+  }
+  if (imageDataUrl.length > MAX_SCENE_IMAGE_BYTES) {
+    return { ok: false as const, error: "Imagem muito grande mesmo após compressão." };
+  }
+
+  const db = getDb();
+  const [post] = await db
+    .select()
+    .from(socialPosts)
+    .where(eq(socialPosts.id, postId))
+    .limit(1);
+
+  if (!post) {
+    return { ok: false as const, error: "Video Kit não encontrado." };
+  }
+
+  const scenes = Array.isArray(post.scenesJson) ? [...post.scenesJson] : [];
+  if (sceneIndex < 0 || sceneIndex >= scenes.length) {
+    return { ok: false as const, error: "Cena inválida." };
+  }
+
+  scenes[sceneIndex] = { ...scenes[sceneIndex], imageDataUrl: imageDataUrl || undefined };
+
+  await db
+    .update(socialPosts)
+    .set({ scenesJson: scenes, updatedAt: new Date() })
+    .where(eq(socialPosts.id, postId));
+
+  revalidatePath("/social");
+  return { ok: true as const };
+}

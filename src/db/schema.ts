@@ -273,6 +273,7 @@ export const socialPosts = pgTable(
           narration: string;
           visualPrompt: string;
           onScreenText: string;
+          imageDataUrl?: string;
         }>
       >()
       .notNull()

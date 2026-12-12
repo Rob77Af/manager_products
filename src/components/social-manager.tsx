@@ -9,6 +9,7 @@ import {
   saveSocialPostAction,
   updateSocialStatusAction,
 } from "@/app/actions/social";
+import { SceneImageEditor } from "@/components/scene-image-editor";
 
 interface SocialManagerProps {
   projects: Project[];
@@ -327,24 +328,7 @@ export function SocialManager({ projects, initialPosts }: SocialManagerProps) {
                     </div>
                   )}
                   {Array.isArray(post.scenesJson) && post.scenesJson.length > 0 && (
-                    <details className="mt-2">
-                      <summary className="text-[11px] text-indigo-300 cursor-pointer">
-                        Ver Storyboard ({post.scenesJson.length} cenas)
-                      </summary>
-                      <div className="mt-2 space-y-1.5 pl-2 border-l border-zinc-800">
-                        {post.scenesJson.map((scene, idx) => (
-                          <div key={idx} className="text-[11px] text-zinc-300">
-                            <span className="text-amber-300 font-semibold">
-                              [{scene.startSec}s–{scene.endSec}s]
-                            </span>{" "}
-                            {scene.narration}
-                            <p className="text-[10px] text-zinc-500">
-                              Visual: {scene.visualPrompt}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    </details>
+                    <SceneImageEditor postId={post.id} scenes={post.scenesJson} />
                   )}
                 </div>
 
