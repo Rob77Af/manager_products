@@ -1,15 +1,24 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Activity, Plus, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Activity, ArrowRight, CheckCircle2, Plus, Trash2 } from "lucide-react";
 import type { Project } from "@/db/schema";
 import {
   createProjectAction,
   deleteProjectAction,
   pingProjectAction,
 } from "@/app/actions/admin";
+import { setActiveProjectAction } from "@/app/actions/project-context";
 
-export function ProjectsManager({ initialProjects }: { initialProjects: Project[] }) {
+export function ProjectsManager({
+  initialProjects,
+  activeProjectId,
+}: {
+  initialProjects: Project[];
+  activeProjectId: string | null;
+}) {
+  const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [pingingId, setPingingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -177,7 +186,29 @@ export function ProjectsManager({ initialProjects }: { initialProjects: Project[
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {project.id === activeProjectId ? (
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-3 py-1.5 text-xs font-medium text-emerald-300">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Projeto Ativo
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() =>
+                        startTransition(async () => {
+                          await setActiveProjectAction(project.id);
+                          router.push("/");
+                          router.refresh();
+                        })
+                      }
+                      className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 cursor-pointer"
+                    >
+                      Entrar no Projeto
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                   <button
                     onClick={() => handlePing(project.id)}
                     disabled={isPending}

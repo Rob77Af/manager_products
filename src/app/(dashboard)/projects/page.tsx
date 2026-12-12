@@ -1,22 +1,23 @@
-import { desc } from "drizzle-orm";
-import { getDb, isDatabaseConfigured } from "@/db";
-import { projects } from "@/db/schema";
+import { getActiveProjectContext } from "@/lib/active-project";
 import { ProjectsManager } from "@/components/projects-manager";
 
+export const dynamic = "force-dynamic";
+
 export default async function ProjectsPage() {
-  const list = isDatabaseConfigured()
-    ? await getDb().select().from(projects).orderBy(desc(projects.createdAt))
-    : [];
+  const { projects, activeProject } = await getActiveProjectContext();
 
   return (
     <div className="space-y-6">
       <header>
         <h1 className="text-2xl font-bold tracking-tight">Projetos</h1>
         <p className="text-sm text-zinc-400">
-          Cadastre e monitore a conectividade dos seus 4 projetos.
+          Selecione em qual projeto você deseja entrar — todas as ferramentas do painel serão filtradas por ele.
         </p>
       </header>
-      <ProjectsManager initialProjects={list} />
+      <ProjectsManager
+        initialProjects={projects}
+        activeProjectId={activeProject?.id ?? null}
+      />
     </div>
   );
 }

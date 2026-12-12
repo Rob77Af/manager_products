@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -18,10 +18,22 @@ import {
   Menu,
   X,
 } from "lucide-react";
+import { setActiveProjectAction } from "@/app/actions/project-context";
 
-const navItems = [
+export interface SidebarProject {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+}
+
+interface SidebarProps {
+  projects: SidebarProject[];
+  activeProjectId: string | null;
+}
+
+const projectNavItems = [
   { href: "/", label: "Visão Geral", icon: LayoutDashboard },
-  { href: "/projects", label: "Projetos", icon: FolderKanban },
   { href: "/roadmap", label: "Roadmap & Triagem", icon: ListTodo },
   { href: "/agenda", label: "Agenda", icon: CalendarDays },
   { href: "/graphic-studio", label: "Estúdio Gráfico", icon: ImageIcon },
@@ -31,16 +43,33 @@ const navItems = [
   { href: "/logs", label: "Logs & Eventos", icon: ScrollText },
 ];
 
-export function Sidebar() {
+export function Sidebar({ projects, activeProjectId }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isPending, startTransition] = useTransition();
+
+  const activeProject = projects.find((p) => p.id === activeProjectId) ?? projects[0] ?? null;
+
+  function handleSelectProject(nextId: string) {
+    startTransition(async () => {
+      await setActiveProjectAction(nextId);
+      router.refresh();
+    });
+  }
 
   async function handleLogout() {
     await fetch("/api/admin/auth/logout", { method: "POST" });
     router.push("/login");
     router.refresh();
   }
+
+  const statusDot =
+    activeProject?.status === "online"
+      ? "bg-emerald-400"
+      : activeProject?.status === "degraded"
+        ? "bg-amber-400"
+        : "bg-zinc-500";
 
   return (
     <>
@@ -52,9 +81,11 @@ export function Sidebar() {
           </div>
           <div>
             <p className="text-sm font-bold text-zinc-100 leading-tight logo-shadow">
-              manager_products
+              {activeProject ? activeProject.name : "manager_products"}
             </p>
-            <p className="text-[11px] text-zinc-400 leading-tight">Admin &amp; API Hub</p>
+            <p className="text-[11px] text-zinc-400 leading-tight">
+              {activeProject ? `Projeto ativo · ${activeProject.slug}` : "Admin & API Hub"}
+            </p>
           </div>
         </Link>
 
@@ -83,8 +114,8 @@ export function Sidebar() {
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div>
-          <div className="flex items-center justify-between px-2 py-3 mb-6">
+        <div className="space-y-4 overflow-y-auto">
+          <div className="flex items-center justify-between px-2 py-2">
             <div className="flex items-center gap-3">
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600/20 text-indigo-400 border border-indigo-500/30">
                 <Server className="h-5 w-5" />
@@ -104,8 +135,54 @@ export function Sidebar() {
             </button>
           </div>
 
+          {/* Seletor de Projeto Ativo (estilo Supabase) */}
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-2.5 space-y-2">
+            <div className="flex items-center justify-between px-0.5">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                Projeto Ativo
+              </span>
+              {activeProject && (
+                <span className="inline-flex items-center gap-1.5 text-[10px] text-zinc-400 capitalize">
+                  <span className={`h-1.5 w-1.5 rounded-full ${statusDot}`} />
+                  {activeProject.status}
+                </span>
+              )}
+            </div>
+
+            {projects.length > 0 ? (
+              <select
+                value={activeProject?.id ?? ""}
+                disabled={isPending}
+                onChange={(e) => handleSelectProject(e.target.value)}
+                aria-label="Selecionar projeto ativo"
+                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs font-semibold text-zinc-100 focus:border-indigo-500 outline-none cursor-pointer"
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.slug})
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <p className="text-xs text-zinc-500 px-0.5">Nenhum projeto cadastrado</p>
+            )}
+
+            <Link
+              href="/projects"
+              onClick={() => setMobileOpen(false)}
+              className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                pathname === "/projects"
+                  ? "bg-indigo-600/20 text-indigo-300 border border-indigo-500/30"
+                  : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              }`}
+            >
+              <FolderKanban className="h-3.5 w-3.5 shrink-0" />
+              Todos os Projetos ({projects.length})
+            </Link>
+          </div>
+
           <nav className="space-y-1">
-            {navItems.map((item) => {
+            {projectNavItems.map((item) => {
               const active = pathname === item.href;
               const Icon = item.icon;
               return (

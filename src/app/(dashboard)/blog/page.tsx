@@ -1,6 +1,7 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { blogPosts, blogReports, projects } from "@/db/schema";
+import { blogPosts, blogReports } from "@/db/schema";
+import { getActiveProjectContext } from "@/lib/active-project";
 import { BlogManager } from "@/components/blog-manager";
 
 export const dynamic = "force-dynamic";
@@ -14,11 +15,26 @@ export default async function BlogPage() {
     );
   }
 
+  const { activeProject } = await getActiveProjectContext();
+  if (!activeProject) {
+    return (
+      <div className="text-sm text-zinc-400">
+        Cadastre e selecione um projeto em <strong>Projetos</strong> para acessar o Blog &amp; CMS.
+      </div>
+    );
+  }
+
   const db = getDb();
-  const [allProjects, allPosts, openReports] = await Promise.all([
-    db.select().from(projects).orderBy(asc(projects.name)),
-    db.select().from(blogPosts).orderBy(desc(blogPosts.createdAt)),
-    db.select().from(blogReports).where(eq(blogReports.resolved, false)),
+  const [projectPosts, openReports] = await Promise.all([
+    db
+      .select()
+      .from(blogPosts)
+      .where(eq(blogPosts.projectId, activeProject.id))
+      .orderBy(desc(blogPosts.createdAt)),
+    db
+      .select()
+      .from(blogReports)
+      .where(and(eq(blogReports.projectId, activeProject.id), eq(blogReports.resolved, false))),
   ]);
 
   const reportCountByPostId: Record<string, number> = {};
@@ -29,15 +45,17 @@ export default async function BlogPage() {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight">Blog &amp; CMS</h1>
+        <h1 className="text-2xl font-bold tracking-tight">
+          Blog &amp; CMS · {activeProject.name}
+        </h1>
         <p className="text-sm text-zinc-400">
-          Crie, revise e publique matérias consumidas pelos seus projetos via API v1.
+          Matérias, automação de clipping e publicações do projeto ativo.
         </p>
       </header>
 
       <BlogManager
-        projects={allProjects}
-        initialPosts={allPosts}
+        projects={[activeProject]}
+        initialPosts={projectPosts}
         reportCountByPostId={reportCountByPostId}
       />
     </div>

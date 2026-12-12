@@ -1,6 +1,7 @@
-import { asc, desc } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { projects, roadmapTriage, tasks } from "@/db/schema";
+import { roadmapTriage, tasks } from "@/db/schema";
+import { getActiveProjectContext } from "@/lib/active-project";
 import { RoadmapManager } from "@/components/roadmap-manager";
 
 export const dynamic = "force-dynamic";
@@ -14,26 +15,44 @@ export default async function RoadmapPage() {
     );
   }
 
+  const { activeProject } = await getActiveProjectContext();
+  if (!activeProject) {
+    return (
+      <div className="text-sm text-zinc-400">
+        Cadastre e selecione um projeto em <strong>Projetos</strong> para acessar o Roadmap.
+      </div>
+    );
+  }
+
   const db = getDb();
-  const [allProjects, allTasks, allTriage] = await Promise.all([
-    db.select().from(projects).orderBy(asc(projects.name)),
-    db.select().from(tasks).orderBy(asc(tasks.scheduledDate), asc(tasks.position)),
-    db.select().from(roadmapTriage).orderBy(desc(roadmapTriage.createdAt)),
+  const [projectTasks, projectTriage] = await Promise.all([
+    db
+      .select()
+      .from(tasks)
+      .where(eq(tasks.projectId, activeProject.id))
+      .orderBy(asc(tasks.scheduledDate), asc(tasks.position)),
+    db
+      .select()
+      .from(roadmapTriage)
+      .where(eq(roadmapTriage.projectId, activeProject.id))
+      .orderBy(desc(roadmapTriage.createdAt)),
   ]);
 
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight">Roadmap &amp; Triagem</h1>
+        <h1 className="text-2xl font-bold tracking-tight">
+          Roadmap &amp; Triagem · {activeProject.name}
+        </h1>
         <p className="text-sm text-zinc-400">
-          Gerencie o backlog, triagem de ideias e tarefas de todos os seus projetos em um só lugar.
+          Backlog, triagem de ideias e tarefas exclusivas do projeto ativo.
         </p>
       </header>
 
       <RoadmapManager
-        projects={allProjects}
-        initialTasks={allTasks}
-        initialTriage={allTriage}
+        projects={[activeProject]}
+        initialTasks={projectTasks}
+        initialTriage={projectTriage}
       />
     </div>
   );

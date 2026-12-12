@@ -1,7 +1,10 @@
 import { desc, eq } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { apiKeys, projects } from "@/db/schema";
+import { getActiveProjectContext } from "@/lib/active-project";
 import { ApiKeysManager } from "@/components/api-keys-manager";
+
+export const dynamic = "force-dynamic";
 
 export default async function ApiKeysPage() {
   if (!isDatabaseConfigured()) {
@@ -15,18 +18,25 @@ export default async function ApiKeysPage() {
     );
   }
 
+  const { activeProject } = await getActiveProjectContext();
+  if (!activeProject) {
+    return (
+      <div className="text-sm text-zinc-400">
+        Cadastre e selecione um projeto em <strong>Projetos</strong> para gerenciar API Keys.
+      </div>
+    );
+  }
+
   const db = getDb();
-  const [projectsList, keysRows] = await Promise.all([
-    db.select().from(projects).orderBy(desc(projects.createdAt)),
-    db
-      .select({
-        apiKey: apiKeys,
-        projectName: projects.name,
-      })
-      .from(apiKeys)
-      .innerJoin(projects, eq(apiKeys.projectId, projects.id))
-      .orderBy(desc(apiKeys.createdAt)),
-  ]);
+  const keysRows = await db
+    .select({
+      apiKey: apiKeys,
+      projectName: projects.name,
+    })
+    .from(apiKeys)
+    .innerJoin(projects, eq(apiKeys.projectId, projects.id))
+    .where(eq(apiKeys.projectId, activeProject.id))
+    .orderBy(desc(apiKeys.createdAt));
 
   const initialKeys = keysRows.map((row) => ({
     ...row.apiKey,
@@ -36,12 +46,14 @@ export default async function ApiKeysPage() {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight">API Keys</h1>
+        <h1 className="text-2xl font-bold tracking-tight">
+          API Keys · {activeProject.name}
+        </h1>
         <p className="text-sm text-zinc-400">
-          Gere e revogue chaves de acesso para autenticação entre os 4 projetos e o ManagerProj.
+          Chaves de acesso exclusivas para autenticação de {activeProject.name} com o Manager Products.
         </p>
       </header>
-      <ApiKeysManager projectsList={projectsList} initialKeys={initialKeys} />
+      <ApiKeysManager projectsList={[activeProject]} initialKeys={initialKeys} />
     </div>
   );
 }

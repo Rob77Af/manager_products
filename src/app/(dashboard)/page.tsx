@@ -1,144 +1,175 @@
 import Link from "next/link";
-import { desc, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import {
   Activity,
-  AlertTriangle,
+  FileText,
   FolderKanban,
   KeyRound,
+  ListTodo,
   ScrollText,
+  Share2,
 } from "lucide-react";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { apiKeys, auditLogs, projects } from "@/db/schema";
-import { DefaultProjectButton } from "@/components/default-project-button";
+import { apiKeys, auditLogs, blogPosts, socialPosts, tasks } from "@/db/schema";
+import { getActiveProjectContext } from "@/lib/active-project";
 
 export const dynamic = "force-dynamic";
 
 export default async function OverviewPage() {
   if (!isDatabaseConfigured()) {
     return (
+      <div className="text-sm text-amber-300">
+        Configure DATABASE_URL para acessar a Visão Geral.
+      </div>
+    );
+  }
+
+  const { activeProject } = await getActiveProjectContext();
+
+  if (!activeProject) {
+    return (
       <div className="space-y-6">
         <header>
-          <h1 className="text-2xl font-bold tracking-tight">Visão Geral</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Bem-vindo ao manager_products</h1>
           <p className="text-sm text-zinc-400">
-            Central de administração e API para os seus 4 projetos.
+            Cadastre seu primeiro projeto para começar a gerenciar Roadmap, Blog, Social e API.
           </p>
         </header>
-
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-6 space-y-3">
-          <div className="flex items-center gap-2 text-amber-300 font-semibold">
-            <AlertTriangle className="h-5 w-5" />
-            Banco de dados (Supabase) ainda não configurado
-          </div>
-          <p className="text-sm text-zinc-300">
-            Copie o arquivo <code className="rounded bg-zinc-900 px-1.5 py-0.5">.env.example</code>{" "}
-            para <code className="rounded bg-zinc-900 px-1.5 py-0.5">.env.local</code>, preencha a{" "}
-            <code className="rounded bg-zinc-900 px-1.5 py-0.5">DATABASE_URL</code> do seu projeto
-            Supabase e execute <code className="rounded bg-zinc-900 px-1.5 py-0.5">npm run db:push</code>.
-          </p>
-        </div>
+        <Link
+          href="/projects"
+          className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
+        >
+          <FolderKanban className="h-4 w-4" />
+          Cadastrar Primeiro Projeto
+        </Link>
       </div>
     );
   }
 
   const db = getDb();
-  const [allProjects, activeKeys, recentLogs] = await Promise.all([
-    db.select().from(projects).orderBy(desc(projects.createdAt)),
-    db.select().from(apiKeys).where(isNull(apiKeys.revokedAt)),
-    db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(8),
-  ]);
+  const [activeKeys, projectTasks, projectBlogs, projectSocials, recentLogs] =
+    await Promise.all([
+      db
+        .select()
+        .from(apiKeys)
+        .where(and(eq(apiKeys.projectId, activeProject.id), isNull(apiKeys.revokedAt))),
+      db.select().from(tasks).where(eq(tasks.projectId, activeProject.id)),
+      db.select().from(blogPosts).where(eq(blogPosts.projectId, activeProject.id)),
+      db.select().from(socialPosts).where(eq(socialPosts.projectId, activeProject.id)),
+      db
+        .select()
+        .from(auditLogs)
+        .where(eq(auditLogs.projectId, activeProject.id))
+        .orderBy(desc(auditLogs.createdAt))
+        .limit(8),
+    ]);
 
-  const onlineCount = allProjects.filter((p) => p.status === "online").length;
+  const openTasks = projectTasks.filter((t) => t.status !== "done").length;
+  const publishedBlogs = projectBlogs.filter((b) => b.status === "published").length;
 
   return (
     <div className="space-y-8">
-      <header className="flex items-center justify-between">
+      <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Visão Geral</h1>
-          <p className="text-sm text-zinc-400">
-            Status consolidado dos seus projetos, chaves de API e eventos recentes.
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight">{activeProject.name}</h1>
+            <span className="rounded bg-zinc-800 px-2 py-0.5 text-xs font-mono text-zinc-300">
+              {activeProject.slug}
+            </span>
+            <StatusBadge status={activeProject.status} />
+          </div>
+          <p className="text-sm text-zinc-400 mt-1">
+            {activeProject.baseUrl} · Latência:{" "}
+            {activeProject.lastLatencyMs !== null ? `${activeProject.lastLatencyMs}ms` : "—"}
           </p>
         </div>
         <Link
           href="/projects"
-          className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 transition-colors"
+          className="rounded-lg border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition-colors"
         >
-          Gerenciar Projetos
+          Trocar / Gerenciar Projetos
         </Link>
       </header>
 
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Link
+          href="/roadmap"
+          className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 hover:border-indigo-500/40 transition-colors"
+        >
           <div className="flex items-center justify-between text-zinc-400 text-sm mb-2">
-            <span>Projetos Cadastrados</span>
-            <FolderKanban className="h-4 w-4 text-indigo-400" />
+            <span>Tarefas Abertas</span>
+            <ListTodo className="h-4 w-4 text-indigo-400" />
           </div>
-          <p className="text-3xl font-bold">{allProjects.length}</p>
-          <p className="text-xs text-zinc-400 mt-1">{onlineCount} online no momento</p>
-        </div>
+          <p className="text-3xl font-bold">{openTasks}</p>
+          <p className="text-xs text-zinc-400 mt-1">{projectTasks.length} no total</p>
+        </Link>
 
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
+        <Link
+          href="/blog"
+          className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 hover:border-indigo-500/40 transition-colors"
+        >
+          <div className="flex items-center justify-between text-zinc-400 text-sm mb-2">
+            <span>Blog &amp; CMS</span>
+            <FileText className="h-4 w-4 text-emerald-400" />
+          </div>
+          <p className="text-3xl font-bold">{publishedBlogs}</p>
+          <p className="text-xs text-zinc-400 mt-1">publicadas ({projectBlogs.length} total)</p>
+        </Link>
+
+        <Link
+          href="/social"
+          className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 hover:border-indigo-500/40 transition-colors"
+        >
+          <div className="flex items-center justify-between text-zinc-400 text-sm mb-2">
+            <span>Social Hub</span>
+            <Share2 className="h-4 w-4 text-amber-400" />
+          </div>
+          <p className="text-3xl font-bold">{projectSocials.length}</p>
+          <p className="text-xs text-zinc-400 mt-1">roteiros, posts e Video Kits</p>
+        </Link>
+
+        <Link
+          href="/api-keys"
+          className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 hover:border-indigo-500/40 transition-colors"
+        >
           <div className="flex items-center justify-between text-zinc-400 text-sm mb-2">
             <span>API Keys Ativas</span>
-            <KeyRound className="h-4 w-4 text-emerald-400" />
+            <KeyRound className="h-4 w-4 text-teal-400" />
           </div>
           <p className="text-3xl font-bold">{activeKeys.length}</p>
-          <p className="text-xs text-zinc-400 mt-1">Autenticação via header x-api-key</p>
-        </div>
-
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
-          <div className="flex items-center justify-between text-zinc-400 text-sm mb-2">
-            <span>Eventos Recentes</span>
-            <ScrollText className="h-4 w-4 text-amber-400" />
-          </div>
-          <p className="text-3xl font-bold">{recentLogs.length}</p>
-          <p className="text-xs text-zinc-400 mt-1">Últimos registros de auditoria</p>
-        </div>
+          <p className="text-xs text-zinc-400 mt-1">Autenticação via x-api-key</p>
+        </Link>
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold flex items-center gap-2">
-          <Activity className="h-4 w-4 text-indigo-400" />
-          Projetos Monitorados
-        </h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold flex items-center gap-2">
+            <Activity className="h-4 w-4 text-indigo-400" />
+            Atividade Recente de {activeProject.name}
+          </h2>
+          <Link href="/logs" className="text-xs text-indigo-400 hover:underline flex items-center gap-1">
+            <ScrollText className="h-3.5 w-3.5" />
+            Ver todos os logs
+          </Link>
+        </div>
 
-        {allProjects.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-zinc-800 p-8 text-center text-sm text-zinc-400">
-            Nenhum projeto cadastrado ainda.{" "}
-            <Link href="/projects" className="text-indigo-400 hover:underline">
-              Cadastre seus 4 projetos aqui
-            </Link>
-            .
+        {recentLogs.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-zinc-800 p-6 text-center text-sm text-zinc-400">
+            Nenhum evento registrado ainda para este projeto.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {allProjects.map((project) => (
-              <div
-                key={project.id}
-                className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 flex flex-col justify-between gap-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-semibold text-zinc-100">{project.name}</h3>
-                    <p className="text-xs text-zinc-400 font-mono">{project.slug}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <DefaultProjectButton projectId={project.id} />
-                    <StatusBadge status={project.status} />
-                  </div>
-                </div>
-                <p className="text-xs text-zinc-400 truncate">{project.baseUrl}</p>
-                <div className="flex items-center justify-between text-xs text-zinc-500 pt-2 border-t border-zinc-800/80">
-                  <span>
-                    Latência:{" "}
-                    {project.lastLatencyMs !== null ? `${project.lastLatencyMs}ms` : "—"}
+          <div className="divide-y divide-zinc-800 rounded-xl border border-zinc-800 bg-zinc-900/40">
+            {recentLogs.map((log) => (
+              <div key={log.id} className="px-4 py-3 flex items-center justify-between gap-4 text-xs">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="rounded bg-zinc-800 px-2 py-0.5 uppercase text-[10px] text-zinc-300">
+                    {log.source}
                   </span>
-                  <span>
-                    Último check:{" "}
-                    {project.lastCheckedAt
-                      ? new Date(project.lastCheckedAt).toLocaleString("pt-BR")
-                      : "Nunca"}
-                  </span>
+                  <span className="font-mono text-zinc-200 truncate">{log.action}</span>
                 </div>
+                <span className="text-zinc-500 shrink-0">
+                  {new Date(log.createdAt).toLocaleString("pt-BR")}
+                </span>
               </div>
             ))}
           </div>

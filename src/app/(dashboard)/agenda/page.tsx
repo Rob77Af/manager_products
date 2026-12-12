@@ -1,6 +1,7 @@
-import { asc, desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { projects, workAgendaEntries } from "@/db/schema";
+import { workAgendaEntries } from "@/db/schema";
+import { getActiveProjectContext } from "@/lib/active-project";
 import { AgendaManager } from "@/components/agenda-manager";
 
 export const dynamic = "force-dynamic";
@@ -14,22 +15,34 @@ export default async function AgendaPage() {
     );
   }
 
+  const { activeProject } = await getActiveProjectContext();
+  if (!activeProject) {
+    return (
+      <div className="text-sm text-zinc-400">
+        Cadastre e selecione um projeto em <strong>Projetos</strong> para acessar a Agenda.
+      </div>
+    );
+  }
+
   const db = getDb();
-  const [allProjects, allEntries] = await Promise.all([
-    db.select().from(projects).orderBy(asc(projects.name)),
-    db.select().from(workAgendaEntries).orderBy(desc(workAgendaEntries.workDate)),
-  ]);
+  const entries = await db
+    .select()
+    .from(workAgendaEntries)
+    .where(eq(workAgendaEntries.projectId, activeProject.id))
+    .orderBy(desc(workAgendaEntries.workDate));
 
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight">Agenda de Trabalho</h1>
+        <h1 className="text-2xl font-bold tracking-tight">
+          Agenda de Trabalho · {activeProject.name}
+        </h1>
         <p className="text-sm text-zinc-400">
-          Diário unificado de entregas, commits e notas operacionais de todos os seus projetos.
+          Diário de entregas, commits e notas operacionais do projeto ativo.
         </p>
       </header>
 
-      <AgendaManager projects={allProjects} initialEntries={allEntries} />
+      <AgendaManager projects={[activeProject]} initialEntries={entries} />
     </div>
   );
 }
