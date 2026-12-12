@@ -8,6 +8,33 @@ export interface VideoScene {
   onScreenText: string;
 }
 
+export interface ReporterProfile {
+  id: "male" | "female";
+  name: string;
+  role: string;
+  voiceName: string;
+  stylePrompt: string;
+}
+
+export const TS1_REPORTERS: Record<"male" | "female", ReporterProfile> = {
+  male: {
+    id: "male",
+    name: "R.VALENTE",
+    role: "Âncora de Pitwall · TS1",
+    voiceName: "Charon",
+    stylePrompt:
+      "Narre em Português do Brasil com voz masculina firme, analítica e jornalística de broadcast de Fórmula 1",
+  },
+  female: {
+    id: "female",
+    name: "C.MENDES",
+    role: "Correspondente de Paddock · TS1",
+    voiceName: "Aoede",
+    stylePrompt:
+      "Narre em Português do Brasil com voz feminina clara, ágil e jornalística de correspondente de Fórmula 1",
+  },
+};
+
 export interface GeneratedVideoKit {
   title: string;
   caption: string;
@@ -16,6 +43,8 @@ export interface GeneratedVideoKit {
   subtitlesSrt: string;
   audioDataUrl: string;
   hashtags: string[];
+  reporterName: string;
+  reporterGender: "male" | "female";
   usedAi: boolean;
   usedTts: boolean;
 }
@@ -66,7 +95,11 @@ function pcmBase64ToWavDataUrl(pcmBase64: string, sampleRate = 24000): string {
   return `data:audio/wav;base64,${wavBuffer.toString("base64")}`;
 }
 
-async function synthesizeNarrationTts(narrationText: string, apiKey: string): Promise<string> {
+async function synthesizeNarrationTts(
+  narrationText: string,
+  apiKey: string,
+  reporter: ReporterProfile
+): Promise<string> {
   try {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -78,7 +111,7 @@ async function synthesizeNarrationTts(narrationText: string, apiKey: string): Pr
             {
               parts: [
                 {
-                  text: `Narre em Português do Brasil com tom firme, dinâmico e jornalístico de broadcast de Fórmula 1:\n\n${narrationText}`,
+                  text: `${reporter.stylePrompt}:\n\n${narrationText}`,
                 },
               ],
             },
@@ -87,7 +120,7 @@ async function synthesizeNarrationTts(narrationText: string, apiKey: string): Pr
             responseModalities: ["AUDIO"],
             speechConfig: {
               voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: "Charon" },
+                prebuiltVoiceConfig: { voiceName: reporter.voiceName },
               },
             },
           },
@@ -123,7 +156,9 @@ export async function generateVideoKitFromBlog(input: {
   title: string;
   deck: string;
   contentMd: string;
+  reporterGender?: "male" | "female";
 }): Promise<GeneratedVideoKit> {
+  const reporter = TS1_REPORTERS[input.reporterGender ?? "male"];
   const cleanTitle = sanitizeEditorialText(input.title);
   const cleanDeck = sanitizeEditorialText(input.deck);
 
@@ -165,6 +200,7 @@ export async function generateVideoKitFromBlog(input: {
         "REGRAS OBRIGATÓRIAS:",
         "- Escreva em Português do Brasil direto, dinâmico e sem emojis.",
         "- Formate QUALQUER nome de pessoa no padrão MAIÚSCULO INICIAL.SOBRENOME (ex.: A.NEWEY, M.VERSTAPPEN, L.HAMILTON, J.WHEATLEY).",
+        `- O vídeo será apresentado pelo repórter oficial ${reporter.name} (${reporter.role}). Inclua uma assinatura curta natural no fechamento.`,
         "- Crie entre 4 e 5 cenas sequenciais somando entre 30 e 45 segundos.",
         'Retorne JSON válido: {"caption": string, "hashtags": string[], "scenes": [{"startSec": number, "endSec": number, "narration": string, "visualPrompt": string, "onScreenText": string}]}',
         `Título: ${cleanTitle}`,
@@ -227,16 +263,18 @@ export async function generateVideoKitFromBlog(input: {
     )
     .join("\n\n");
   const subtitlesSrt = buildSrtFromScenes(scenes);
-  const audioDataUrl = apiKey ? await synthesizeNarrationTts(fullNarration, apiKey) : "";
+  const audioDataUrl = apiKey ? await synthesizeNarrationTts(fullNarration, apiKey, reporter) : "";
 
   return {
-    title: `Video Kit 9:16: ${cleanTitle}`,
+    title: `Video Kit 9:16 (${reporter.name}): ${cleanTitle}`,
     caption,
     scriptMd,
     scenes,
     subtitlesSrt,
     audioDataUrl,
     hashtags,
+    reporterName: reporter.name,
+    reporterGender: reporter.id,
     usedAi,
     usedTts: Boolean(audioDataUrl),
   };

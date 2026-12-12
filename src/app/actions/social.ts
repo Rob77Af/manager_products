@@ -233,10 +233,18 @@ export async function generateVideoKitFromBlogAction(blogPostId: string) {
     return { ok: false as const, error: "Matéria não encontrada." };
   }
 
+  const existingSocial = await db
+    .select({ id: socialPosts.id, audioDataUrl: socialPosts.audioDataUrl })
+    .from(socialPosts)
+    .where(eq(socialPosts.projectId, post.projectId));
+  const videoKitCount = existingSocial.filter((s) => Boolean(s.audioDataUrl)).length;
+  const reporterGender: "male" | "female" = videoKitCount % 2 === 0 ? "male" : "female";
+
   const kit = await generateVideoKitFromBlog({
     title: post.title,
     deck: post.deck,
     contentMd: post.contentMd,
+    reporterGender,
   });
 
   await db.insert(socialPosts).values({
