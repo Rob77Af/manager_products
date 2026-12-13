@@ -1,8 +1,9 @@
 import { desc, eq } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { socialPosts } from "@/db/schema";
+import { socialConnections, socialPosts } from "@/db/schema";
 import { getActiveProjectContext } from "@/lib/active-project";
 import { SocialManager } from "@/components/social-manager";
+import { SocialConnectionsPanel } from "@/components/social-connections-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -25,11 +26,17 @@ export default async function SocialPage() {
   }
 
   const db = getDb();
-  const projectSocialPosts = await db
-    .select()
-    .from(socialPosts)
-    .where(eq(socialPosts.projectId, activeProject.id))
-    .orderBy(desc(socialPosts.createdAt));
+  const [projectSocialPosts, projectConnections] = await Promise.all([
+    db
+      .select()
+      .from(socialPosts)
+      .where(eq(socialPosts.projectId, activeProject.id))
+      .orderBy(desc(socialPosts.createdAt)),
+    db
+      .select()
+      .from(socialConnections)
+      .where(eq(socialConnections.projectId, activeProject.id)),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -41,6 +48,11 @@ export default async function SocialPage() {
           Roteiros, Video Kits, legendas e agendamentos exclusivos do projeto ativo.
         </p>
       </header>
+
+      <SocialConnectionsPanel
+        projectId={activeProject.id}
+        connections={projectConnections}
+      />
 
       <SocialManager projects={[activeProject]} initialPosts={projectSocialPosts} />
     </div>

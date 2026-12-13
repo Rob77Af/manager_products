@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 const BASE_URL = (process.env.MANAGER_URL || "https://manager-products-five.vercel.app").replace(/\/+$/, "");
 const CRON_SECRET = process.env.CRON_SECRET?.trim();
@@ -185,14 +186,44 @@ async function main() {
 
   console.log(`Rendered MP4 successfully: ${outMp4}`);
 
-  if (process.env.GITHUB_RUN_URL) {
+  let finalMediaUrl = process.env.GITHUB_RUN_URL || "";
+
+  const r2AccountId = process.env.R2_ACCOUNT_ID?.trim();
+  const r2AccessKeyId = process.env.R2_ACCESS_KEY_ID?.trim();
+  const r2SecretAccessKey = process.env.R2_SECRET_ACCESS_KEY?.trim();
+  const r2Bucket = process.env.R2_BUCKET_NAME?.trim();
+  const r2PublicUrl = process.env.R2_PUBLIC_URL?.trim().replace(/\/+$/, "");
+
+  if (r2AccountId && r2AccessKeyId && r2SecretAccessKey && r2Bucket && r2PublicUrl) {
+    const s3 = new S3Client({
+      region: "auto",
+      endpoint: `https://${r2AccountId}.r2.cloudflarestorage.com`,
+      credentials: {
+        accessKeyId: r2AccessKeyId,
+        secretAccessKey: r2SecretAccessKey,
+      },
+    });
+    const key = `videos/ts1-short-${POST_ID.slice(0, 8)}-${Date.now()}.mp4`;
+    await s3.send(
+      new PutObjectCommand({
+        Bucket: r2Bucket,
+        Key: key,
+        Body: fs.readFileSync(outMp4),
+        ContentType: "video/mp4",
+      })
+    );
+    finalMediaUrl = `${r2PublicUrl}/${key}`;
+    console.log(`Uploaded MP4 to Cloudflare R2: ${finalMediaUrl}`);
+  }
+
+  if (finalMediaUrl) {
     await fetch(`${BASE_URL}/api/v1/social/${encodeURIComponent(POST_ID)}`, {
       method: "PATCH",
       headers: {
         Authorization: `Bearer ${CRON_SECRET}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ mediaUrl: process.env.GITHUB_RUN_URL }),
+      body: JSON.stringify({ mediaUrl: finalMediaUrl }),
     });
   }
 }

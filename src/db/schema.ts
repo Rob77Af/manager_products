@@ -80,6 +80,11 @@ export const socialStatusEnum = pgEnum("social_status", [
   "archived",
 ]);
 
+export const socialConnectionModeEnum = pgEnum("social_connection_mode", [
+  "webhook",
+  "oauth_native",
+]);
+
 export const projects = pgTable(
   "projects",
   {
@@ -339,6 +344,28 @@ export const workAgendaEntries = pgTable(
   ]
 );
 
+export const socialConnections = pgTable(
+  "social_connections",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    platform: socialPlatformEnum("platform").notNull(),
+    mode: socialConnectionModeEnum("mode").notNull().default("webhook"),
+    accountLabel: text("account_label").notNull().default(""),
+    webhookUrl: text("webhook_url").notNull().default(""),
+    webhookSecret: text("webhook_secret").notNull().default(""),
+    externalAccountId: text("external_account_id").notNull().default(""),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("social_connections_project_platform_uidx").on(table.projectId, table.platform),
+  ]
+);
+
 export type Project = typeof projects.$inferSelect;
 export type NewProject = typeof projects.$inferInsert;
 export type ApiKey = typeof apiKeys.$inferSelect;
@@ -359,3 +386,5 @@ export type BlogReport = typeof blogReports.$inferSelect;
 export type NewBlogReport = typeof blogReports.$inferInsert;
 export type WorkAgendaEntry = typeof workAgendaEntries.$inferSelect;
 export type NewWorkAgendaEntry = typeof workAgendaEntries.$inferInsert;
+export type SocialConnection = typeof socialConnections.$inferSelect;
+export type NewSocialConnection = typeof socialConnections.$inferInsert;

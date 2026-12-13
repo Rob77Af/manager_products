@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Check, Download, Plus, Share2, Trash2 } from "lucide-react";
+import { Check, Download, Plus, Send, Share2, Trash2 } from "lucide-react";
 import type { Project, SocialPost } from "@/db/schema";
 import { useDefaultProject } from "@/hooks/use-default-project";
 import {
   deleteSocialPostAction,
+  publishSocialPostNowAction,
   saveSocialPostAction,
   updateSocialStatusAction,
 } from "@/app/actions/social";
@@ -334,19 +335,38 @@ export function SocialManager({ projects, initialPosts }: SocialManagerProps) {
 
                 <div className="flex items-center gap-2 shrink-0">
                   {post.status !== "published" && (
-                    <button
-                      type="button"
-                      disabled={isPending}
-                      onClick={() =>
-                        startTransition(() => {
-                          void updateSocialStatusAction(post.id, "published");
-                        })
-                      }
-                      className="rounded-lg bg-emerald-600/20 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-600/30 flex items-center gap-1 cursor-pointer"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      Publicar
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        disabled={isPending}
+                        onClick={() => {
+                          setError(null);
+                          startTransition(async () => {
+                            const res = await publishSocialPostNowAction(post.id);
+                            if (!res.ok) setError(res.error);
+                          });
+                        }}
+                        className="rounded-lg bg-teal-600/20 px-2.5 py-1.5 text-xs font-medium text-teal-300 hover:bg-teal-600/30 flex items-center gap-1 cursor-pointer"
+                        title="Disparar publicação automática via Webhook configurado"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        Enviar Rede
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isPending}
+                        onClick={() =>
+                          startTransition(() => {
+                            void updateSocialStatusAction(post.id, "published");
+                          })
+                        }
+                        className="rounded-lg bg-emerald-600/20 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-600/30 flex items-center gap-1 cursor-pointer"
+                        title="Apenas marcar como publicado manualmente"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        Marcar OK
+                      </button>
+                    </>
                   )}
                   <button
                     type="button"

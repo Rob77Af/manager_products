@@ -1,12 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { auditLogs, blogPosts, socialPosts } from "@/db/schema";
+import { auditLogs, blogPosts, socialConnections, socialPosts } from "@/db/schema";
 import { sanitizeEditorialText } from "@/services/content/editorial-sanitizer";
 import { generateVideoKitFromBlog } from "@/services/content/video-kit-generator";
+import { publishSocialPost } from "@/services/social/publisher";
 
 const saveSocialSchema = z.object({
   id: z.string().uuid().optional(),
@@ -324,4 +325,70 @@ export async function updateSceneImageAction(
 
   revalidatePath("/social");
   return { ok: true as const };
+}
+
+export async function saveSocialConnectionAction(input: {
+  projectId: string;
+  platform: "youtube" | "tiktok" | "instagram" | "x";
+  accountLabel: string;
+  webhookUrl: string;
+  webhookSecret?: string;
+  isActive: boolean;
+}) {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+  if (!input.projectId) {
+    return { ok: false as const, error: "Projeto inválido." };
+  }
+  if (input.webhookUrl.trim() && !/^https?:\/\//.test(input.webhookUrl.trim())) {
+    return { ok: false as const, error: "Webhook URL deve começar com http:// ou https://" };
+  }
+
+  const db = getDb();
+  const [existing] = await db
+    .select()
+    .from(socialConnections)
+    .where(
+      and(
+        eq(socialConnections.projectId, input.projectId),
+        eq(socialConnections.platform, input.platform)
+      )
+    )
+    .limit(1);
+
+  const values = {
+    projectId: input.projectId,
+    platform: input.platform,
+    mode: "webhook" as const,
+    accountLabel: input.accountLabel.trim(),
+    webhookUrl: input.webhookUrl.trim(),
+    webhookSecret: input.webhookSecret?.trim() ?? "",
+    isActive: input.isActive,
+    updatedAt: new Date(),
+  };
+
+  if (existing) {
+    await db
+      .update(socialConnections)
+      .set(values)
+      .where(eq(socialConnections.id, existing.id));
+  } else {
+    await db.insert(socialConnections).values(values);
+  }
+
+  revalidatePath("/social");
+  return { ok: true as const };
+}
+
+export async function publishSocialPostNowAction(postId: string) {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+  const result = await publishSocialPost(postId);
+  revalidatePath("/social");
+  if (!result.ok) {
+    return { ok: false as const, error: result.error ?? "Erro ao publicar post." };
+  }
+  return { ok: true as const, publishedUrl: result.publishedUrl };
 }

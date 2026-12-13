@@ -1,0 +1,21 @@
+name: Publish Scheduled Social Posts
+
+on:
+  schedule:
+    # Verifica posts agendados a cada 30 minutos
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  publish-social:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Manager Products Social Publisher
+        env:
+          MANAGER_URL: ${{ secrets.MANAGER_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          BASE_URL="${MANAGER_URL:-https://manager-products-five.vercel.app}"
+          curl -fsS -X POST "${BASE_URL}/api/v1/cron/publish-social" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Content-Type: application/json"
