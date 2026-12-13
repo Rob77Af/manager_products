@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -17,6 +17,8 @@ import {
   Server,
   Menu,
   X,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { setActiveProjectAction } from "@/app/actions/project-context";
 
@@ -31,6 +33,8 @@ interface SidebarProps {
   projects: SidebarProject[];
   activeProjectId: string | null;
 }
+
+const SIDEBAR_STORAGE_KEY = "mp_sidebar_collapsed";
 
 const projectNavItems = [
   { href: "/", label: "Visão Geral", icon: LayoutDashboard },
@@ -47,7 +51,30 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1") {
+        setCollapsed(true);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  function toggleCollapsed() {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }
 
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? projects[0] ?? null;
 
@@ -108,23 +135,47 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
         />
       )}
 
-      {/* Sidebar (Drawer no mobile, fixa no desktop) */}
+      {/* Sidebar (Drawer no mobile, retrátil no desktop) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 shrink-0 border-r border-zinc-800 bg-zinc-950 flex flex-col justify-between p-4 transition-transform duration-200 md:sticky md:top-0 md:h-screen md:translate-x-0 ${
-          mobileOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
+        className={`fixed inset-y-0 left-0 z-50 shrink-0 border-r border-zinc-800 bg-zinc-950 flex flex-col justify-between transition-all duration-200 md:sticky md:top-0 md:h-screen md:translate-x-0 ${
+          collapsed ? "w-64 md:w-16 p-4 md:px-2 md:py-4" : "w-64 p-4"
+        } ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
-        <div className="space-y-4 overflow-y-auto">
-          <div className="flex items-center justify-between px-2 py-2">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600/20 text-indigo-400 border border-indigo-500/30">
+        <div className="space-y-4 overflow-y-auto overflow-x-hidden">
+          <div
+            className={`flex items-center ${
+              collapsed ? "md:flex-col md:gap-2 justify-between" : "justify-between px-2"
+            } py-2`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-600/20 text-indigo-400 border border-indigo-500/30"
+                title={activeProject ? `${activeProject.name} (${activeProject.slug})` : "manager_products"}
+              >
                 <Server className="h-5 w-5" />
               </div>
-              <div>
-                <p className="text-sm font-bold text-zinc-100 logo-shadow">manager_products</p>
+              <div className={collapsed ? "md:hidden min-w-0" : "min-w-0"}>
+                <p className="text-sm font-bold text-zinc-100 logo-shadow truncate">
+                  manager_products
+                </p>
                 <p className="text-xs text-zinc-400">Admin &amp; API Hub</p>
               </div>
             </div>
+
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              title={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
+              aria-label={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
+              className="hidden md:flex rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100 cursor-pointer"
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="h-4 w-4" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" />
+              )}
+            </button>
+
             <button
               type="button"
               aria-label="Fechar menu"
@@ -135,8 +186,12 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
             </button>
           </div>
 
-          {/* Seletor de Projeto Ativo (estilo Supabase) */}
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-2.5 space-y-2">
+          {/* Seletor de Projeto Ativo (oculto quando recolhido no desktop) */}
+          <div
+            className={`rounded-xl border border-zinc-800 bg-zinc-900/70 p-2.5 space-y-2 ${
+              collapsed ? "md:hidden" : ""
+            }`}
+          >
             <div className="flex items-center justify-between px-0.5">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
                 Projeto Ativo
@@ -181,6 +236,20 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
             </Link>
           </div>
 
+          {collapsed && (
+            <Link
+              href="/projects"
+              title={`Projetos (${activeProject?.name ?? "Selecionar"})`}
+              className={`hidden md:flex items-center justify-center rounded-lg p-2.5 transition-colors ${
+                pathname === "/projects"
+                  ? "bg-indigo-600/20 text-indigo-300 border border-indigo-500/30"
+                  : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
+              }`}
+            >
+              <FolderKanban className="h-4 w-4 shrink-0" />
+            </Link>
+          )}
+
           <nav className="space-y-1">
             {projectNavItems.map((item) => {
               const active = pathname === item.href;
@@ -189,15 +258,18 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  title={collapsed ? item.label : undefined}
                   onClick={() => setMobileOpen(false)}
-                  className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  className={`flex items-center rounded-lg text-sm font-medium transition-colors ${
+                    collapsed ? "md:justify-center md:px-2 px-3 py-2 gap-3" : "gap-3 px-3 py-2"
+                  } ${
                     active
                       ? "bg-indigo-600/15 text-indigo-300 border border-indigo-500/20"
                       : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
-                  {item.label}
+                  <span className={collapsed ? "md:hidden" : ""}>{item.label}</span>
                 </Link>
               );
             })}
@@ -206,10 +278,13 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
 
         <button
           onClick={handleLogout}
-          className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-zinc-400 hover:bg-zinc-900 hover:text-red-300 transition-colors cursor-pointer"
+          title={collapsed ? "Sair" : undefined}
+          className={`flex items-center rounded-lg text-sm font-medium text-zinc-400 hover:bg-zinc-900 hover:text-red-300 transition-colors cursor-pointer ${
+            collapsed ? "md:justify-center md:px-2 px-3 py-2 gap-3" : "gap-3 px-3 py-2"
+          }`}
         >
           <LogOut className="h-4 w-4 shrink-0" />
-          Sair
+          <span className={collapsed ? "md:hidden" : ""}>Sair</span>
         </button>
       </aside>
     </>

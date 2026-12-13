@@ -1040,8 +1040,11 @@ ${cssSnippet}
           return;
         }
 
+        const isOriginalMode = activePresetName === 'Original';
         const exposureVal = config.exposure ?? 100;
-        const baseFilter = `brightness(${exposureVal}%) url(#${filterId}) contrast(${config.cssContrast}%)`;
+        const baseFilter = isOriginalMode
+          ? 'none'
+          : `brightness(${exposureVal}%) url(#${filterId}) contrast(${config.cssContrast}%)`;
         const normX = panX / 100;
         const normY = panY / 100;
 
@@ -1080,7 +1083,7 @@ ${cssSnippet}
           ctx.filter = 'none';
         }
 
-        if (config.vignette > 0) {
+        if (!isOriginalMode && config.vignette > 0) {
           const cx = canvas.width * 0.5;
           const cy = canvas.height * 0.48;
           const maxR = Math.hypot(cx, cy);
@@ -1204,9 +1207,13 @@ ${cssSnippet}
     setSplitPct((relX / rect.width) * 100);
   };
 
-  const filteredImgStyle: React.CSSProperties = {
-    filter: `brightness(${config.exposure ?? 100}%) url(#${filterId}) contrast(${config.cssContrast}%)`,
-  };
+  const isOriginalPreset = activePresetName === 'Original';
+
+  const filteredImgStyle: React.CSSProperties = isOriginalPreset
+    ? {}
+    : {
+        filter: `brightness(${config.exposure ?? 100}%) url(#${filterId}) contrast(${config.cssContrast}%)`,
+      };
 
   const framingImgStyle: React.CSSProperties = {
     objectPosition: `${panX}% ${panY}%`,
@@ -1255,9 +1262,11 @@ ${cssSnippet}
     }
   };
 
-  const vignetteStyle: React.CSSProperties = {
-    background: `radial-gradient(circle at 50% 48%, transparent 42%, rgba(0, 0, 0, ${config.vignette.toFixed(2)}) 100%)`,
-  };
+  const vignetteStyle: React.CSSProperties = isOriginalPreset
+    ? {}
+    : {
+        background: `radial-gradient(circle at 50% 48%, transparent 42%, rgba(0, 0, 0, ${config.vignette.toFixed(2)}) 100%)`,
+      };
 
   const extraOverlayStyle: React.CSSProperties = useMemo(() => {
     if (config.overlayEffect === 'scanlines') {
@@ -1588,65 +1597,99 @@ ${cssSnippet}
         >
           {/* Curated Presets */}
           <div
-            className={`flex-1 min-h-0 bg-[#121215] border border-[#27272a] rounded-xl p-2.5 flex-col ${
+            className={`shrink-0 bg-[#121215] border border-[#27272a] rounded-xl p-2.5 flex-col gap-2 ${
               mobileSheetTab === 'presets' ? 'flex' : 'hidden lg:flex'
             }`}
           >
-            <div className="flex items-center justify-between mb-1.5 shrink-0">
+            <div className="flex items-center justify-between shrink-0">
               <h2 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
                 Presets Curados
               </h2>
-              <span className="text-[10px] font-mono text-zinc-500">{CURATED_PRESETS.length} estilos</span>
+              <span className="text-[10px] font-mono text-zinc-500">
+                {CURATED_PRESETS.length + 1} opções
+              </span>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5">
-              {CURATED_PRESETS.map((preset) => {
-                const isActive = activePresetName === preset.name;
-                const isDefault = defaultPreset === preset.name;
-                return (
-                  <div
-                    key={preset.id}
-                    className={`w-full px-3 py-2 lg:px-2.5 lg:py-1.5 rounded-lg border transition flex items-center justify-between gap-2 ${
-                      isActive
-                        ? 'bg-zinc-900 border-teal-500/70 shadow-sm shadow-teal-500/10'
-                        : 'bg-[#18181c] hover:bg-zinc-800/80 border-[#27272a]'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => applyPreset(preset.name, preset.config)}
-                      className="flex-1 min-w-0 text-left active:scale-[0.99]"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="w-2.5 h-2.5 lg:w-2 lg:h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: preset.badgeColor }}
-                        />
-                        <span className="text-xs font-semibold text-white truncate">{preset.name}</span>
-                      </div>
-                      <p className="text-[10px] text-zinc-400 mt-0.5 truncate">{preset.desc}</p>
-                    </button>
+            {(() => {
+              const cleanActive = activePresetName.replace(/\*$/, '');
+              const matchedPreset = CURATED_PRESETS.find((p) => p.name === cleanActive);
+              const selectValue =
+                cleanActive === 'Original'
+                  ? 'Original'
+                  : matchedPreset
+                    ? matchedPreset.name
+                    : '';
+              const isDefault = defaultPreset === cleanActive;
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleSetDefaultPreset(preset.name);
-                        applyPreset(preset.name, preset.config);
+              return (
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      aria-label="Selecionar preset curado"
+                      value={selectValue}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === 'Original') {
+                          setHistory((h) => [...h.slice(-19), config]);
+                          setActivePresetName('Original');
+                          setConfig((prev) => ({
+                            ...prev,
+                            overlayEffect: 'none',
+                            vignette: 0,
+                          }));
+                          return;
+                        }
+                        const chosen = CURATED_PRESETS.find((p) => p.name === val);
+                        if (chosen) {
+                          applyPreset(chosen.name, chosen.config);
+                        }
                       }}
-                      title={isDefault ? 'Preset padrão ativo' : 'Definir como preset padrão ao abrir'}
-                      className={`shrink-0 px-1.5 py-1 rounded text-[11px] transition ${
-                        isDefault
-                          ? 'text-amber-400 bg-amber-500/15 border border-amber-500/30'
-                          : 'text-zinc-500 hover:text-amber-300 hover:bg-zinc-800'
-                      }`}
+                      className="flex-1 min-w-0 rounded-lg border border-[#27272a] bg-[#09090b] focus:border-teal-500 px-2.5 py-2 text-xs font-semibold text-white outline-none cursor-pointer"
                     >
-                      {isDefault ? '★' : '☆'}
-                    </button>
+                      <option value="Original">Original (Sem filtro)</option>
+                      {CURATED_PRESETS.map((preset) => (
+                        <option key={preset.id} value={preset.name}>
+                          {preset.name}
+                        </option>
+                      ))}
+                      {!selectValue && (
+                        <option value="" disabled>
+                          {activePresetName}
+                        </option>
+                      )}
+                    </select>
+
+                    {matchedPreset && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleSetDefaultPreset(matchedPreset.name);
+                          applyPreset(matchedPreset.name, matchedPreset.config);
+                        }}
+                        title={
+                          isDefault
+                            ? 'Preset padrão ativo'
+                            : 'Definir como preset padrão ao abrir'
+                        }
+                        className={`shrink-0 px-2 py-2 rounded-lg text-xs transition ${
+                          isDefault
+                            ? 'text-amber-400 bg-amber-500/15 border border-amber-500/30'
+                            : 'text-zinc-400 bg-[#09090b] border border-[#27272a] hover:text-amber-300'
+                        }`}
+                      >
+                        {isDefault ? '★' : '☆'}
+                      </button>
+                    )}
                   </div>
-                );
-              })}
-            </div>
+
+                  <p className="text-[10px] text-zinc-400 leading-snug">
+                    {cleanActive === 'Original'
+                      ? 'Imagem sem filtros ou vinheta — apenas recorte, zoom e enquadramento.'
+                      : matchedPreset?.desc || 'Ajuste personalizado ativo.'}
+                  </p>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Custom Presets */}
