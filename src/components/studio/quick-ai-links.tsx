@@ -13,10 +13,10 @@ interface QuickAiLinksProps {
 
 const FREE_GENERATORS = [
   { id: "google-ai", label: "Google Modo IA", url: "https://www.google.com/search?udm=50" },
+  { id: "bing", label: "Bing IA", url: "https://www.bing.com/images/create" },
   { id: "imagefx", label: "ImageFX", url: "https://labs.google/fx/tools/image-fx" },
   { id: "grok", label: "Grok", url: "https://x.com/i/grok" },
   { id: "leonardo", label: "Leonardo", url: "https://app.leonardo.ai/image-generation" },
-  { id: "bing", label: "Bing", url: "https://www.bing.com/images/create" },
 ] as const;
 
 export function QuickAiLinks({ prompt, searchQuery, aspectRatio }: QuickAiLinksProps) {
@@ -31,7 +31,9 @@ export function QuickAiLinks({ prompt, searchQuery, aspectRatio }: QuickAiLinksP
     const targetUrl =
       id === "google-ai" && prompt
         ? `https://www.google.com/search?udm=50&q=${encodeURIComponent(`Gere uma imagem ${aspectRatio}: ${prompt}`)}`
-        : url;
+        : id === "bing" && prompt
+          ? `https://www.bing.com/images/create?q=${encodeURIComponent(`${prompt}, aspect ratio ${aspectRatio}`)}`
+          : url;
     window.open(targetUrl, "_blank", "noopener,noreferrer");
   }
 
