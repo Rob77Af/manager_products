@@ -134,7 +134,7 @@ function SceneRow({ postId, scene, index }: { postId: string; scene: Scene; inde
           <p className="text-[10px] text-zinc-500">Sugestão visual: {scene.visualPrompt}</p>
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
             <a
-              href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(
+              href={`https://www.google.com/search?tbm=isch&tbs=${encodeURIComponent("isz:l,iar:t")}&q=${encodeURIComponent(
                 `${scene.onScreenText || scene.narration.slice(0, 70)} Formula 1 F1`
               )}`}
               target="_blank"

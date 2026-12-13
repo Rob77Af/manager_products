@@ -54,6 +54,8 @@ export interface GraphicStyleWorkbenchProps {
   exportButtonLabel?: string;
   /** Quando true, dispara apenas onExportImage sem baixar arquivo PNG no navegador */
   skipDownload?: boolean;
+  /** Proporção inicial/sincronizada (ex: '16:9' para Blog, '9:16' para TikTok/Shorts) */
+  defaultAspectRatio?: OutputAspectRatio;
   /** Callback opcional para conectar um gerador de imagens por IA no seu projeto Next.js */
   onGeneratePrompt?: (prompt: string, aspectRatio: OutputAspectRatio, activePreset: CuratedPreset | null) => void | Promise<void>;
   /** Classes extras para o container raiz */
@@ -557,6 +559,7 @@ export default function GraphicStyleWorkbench({
   onExportImage,
   exportButtonLabel,
   skipDownload = false,
+  defaultAspectRatio,
   onGeneratePrompt,
   className = '',
 }: GraphicStyleWorkbenchProps) {
@@ -601,7 +604,13 @@ export default function GraphicStyleWorkbench({
   const [history, setHistory] = useState<StyleConfig[]>([]);
   const [viewMode, setViewMode] = useState<'side' | 'split'>('side');
   const [fitMode, setFitMode] = useState<'cover' | 'contain'>('cover');
-  const [aspectRatio, setAspectRatio] = useState<OutputAspectRatio>('9:16');
+  const [aspectRatio, setAspectRatio] = useState<OutputAspectRatio>(defaultAspectRatio || '9:16');
+
+  useEffect(() => {
+    if (defaultAspectRatio) {
+      setAspectRatio(defaultAspectRatio);
+    }
+  }, [defaultAspectRatio]);
   const [showSafeZone, setShowSafeZone] = useState<boolean>(true);
   const [codeTab, setCodeTab] = useState<'full' | 'css' | 'json'>('full');
   const [centerView, setCenterView] = useState<'stage' | 'gallery' | 'code'>('stage');

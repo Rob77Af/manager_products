@@ -227,3 +227,33 @@ export async function runBlogAutomationAction(projectId: string, topic?: string)
     };
   }
 }
+
+const MAX_COVER_IMAGE_BYTES = 900_000;
+
+export async function updateBlogCoverImageAction(postId: string, coverImageUrl: string) {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+  if (!postId) {
+    return { ok: false as const, error: "Matéria inválida." };
+  }
+  if (
+    coverImageUrl &&
+    !/^(https?:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(coverImageUrl)
+  ) {
+    return { ok: false as const, error: "Formato de imagem inválido." };
+  }
+  if (coverImageUrl.length > MAX_COVER_IMAGE_BYTES) {
+    return { ok: false as const, error: "Imagem de capa muito grande mesmo após compressão." };
+  }
+
+  const db = getDb();
+  await db
+    .update(blogPosts)
+    .set({ coverImageUrl, updatedAt: new Date() })
+    .where(eq(blogPosts.id, postId));
+
+  revalidatePath("/blog");
+  revalidatePath("/graphic-studio");
+  return { ok: true as const };
+}
