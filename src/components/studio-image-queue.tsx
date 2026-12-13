@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, Copy, ExternalLink, Image as ImageIcon, Layers, Target } from "lucide-react";
 import type { OutputAspectRatio } from "@/components/graphic-style-workbench";
+import { buildGoogleImageSearchUrl } from "@/lib/media/image-utils";
 
 export interface PendingImageNeed {
   id: string;
@@ -15,21 +16,6 @@ export interface PendingImageNeed {
   label: string;
   prompt: string;
   searchQuery: string;
-}
-
-export function buildGoogleImageSearchUrl(query: string, aspectRatio: OutputAspectRatio): string {
-  const orientationParam =
-    aspectRatio === "16:9"
-      ? "isz:l,iar:w"
-      : aspectRatio === "9:16" || aspectRatio === "4:5"
-        ? "isz:l,iar:t"
-        : aspectRatio === "1:1"
-          ? "isz:l,iar:s"
-          : "isz:l";
-
-  return `https://www.google.com/search?tbm=isch&tbs=${encodeURIComponent(
-    orientationParam
-  )}&q=${encodeURIComponent(query)}`;
 }
 
 export function StudioImageQueue({

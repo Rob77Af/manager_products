@@ -2,61 +2,13 @@
 
 import { useState, useTransition } from "react";
 import { CheckCircle2, Target, X } from "lucide-react";
-import GraphicStyleWorkbench, {
-  type OutputAspectRatio,
-} from "@/components/graphic-style-workbench";
+import GraphicStyleWorkbench from "@/components/graphic-style-workbench";
 import { StudioImageQueue, type PendingImageNeed } from "@/components/studio-image-queue";
+import { QuickAiLinks } from "@/components/studio/quick-ai-links";
+import { WikimediaSearchPanel } from "@/components/studio/wikimedia-search-panel";
+import { compressDataUrlForAspect } from "@/lib/media/image-utils";
 import { updateBlogCoverImageAction } from "@/app/actions/blog";
 import { updateSceneImageAction } from "@/app/actions/social";
-
-function getDimensionsForAspect(aspect: OutputAspectRatio): { w: number; h: number } {
-  switch (aspect) {
-    case "16:9":
-      return { w: 1280, h: 720 };
-    case "9:16":
-      return { w: 1080, h: 1920 };
-    case "4:5":
-      return { w: 1080, h: 1350 };
-    case "1:1":
-      return { w: 1080, h: 1080 };
-    default:
-      return { w: 1280, h: 720 };
-  }
-}
-
-async function compressExportForTarget(
-  sourceDataUrl: string,
-  aspect: OutputAspectRatio
-): Promise<string> {
-  const img = new Image();
-  await new Promise<void>((resolve, reject) => {
-    img.onload = () => resolve();
-    img.onerror = () => reject(new Error("Falha ao carregar imagem exportada."));
-    img.src = sourceDataUrl;
-  });
-
-  const { w, h } = getDimensionsForAspect(aspect);
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas indisponível");
-
-  const scale = Math.max(w / img.width, h / img.height);
-  const drawW = img.width * scale;
-  const drawH = img.height * scale;
-  ctx.fillStyle = "#000000";
-  ctx.fillRect(0, 0, w, h);
-  ctx.drawImage(img, (w - drawW) / 2, (h - drawH) / 2, drawW, drawH);
-
-  let quality = 0.84;
-  let dataUrl = canvas.toDataURL("image/jpeg", quality);
-  while (dataUrl.length > 850_000 && quality > 0.4) {
-    quality -= 0.08;
-    dataUrl = canvas.toDataURL("image/jpeg", quality);
-  }
-  return dataUrl;
-}
 
 export function GraphicStudioWorkspace({
   initialItems,
@@ -67,6 +19,7 @@ export function GraphicStudioWorkspace({
   const [selectedItem, setSelectedItem] = useState<PendingImageNeed | null>(
     initialItems[0] ?? null
   );
+  const [stageImage, setStageImage] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -77,7 +30,7 @@ export function GraphicStudioWorkspace({
     setNotice(null);
 
     try {
-      const compressed = await compressExportForTarget(
+      const compressed = await compressDataUrlForAspect(
         exportedDataUrl,
         selectedItem.aspectRatio
       );
@@ -124,25 +77,19 @@ export function GraphicStudioWorkspace({
       />
 
       {selectedItem && (
-        <div className="rounded-xl border border-teal-500/40 bg-teal-950/20 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 min-w-0">
-            <Target className="h-4 w-4 text-teal-400 shrink-0" />
-            <span className="text-zinc-300 truncate">
-              Destino ativo:{" "}
-              <strong className="text-teal-200">
-                {selectedItem.targetType === "blog" ? "Capa do Blog" : "Cena Social"} ·{" "}
-                {selectedItem.label}
-              </strong>{" "}
-              <span className="text-zinc-400">({selectedItem.aspectRatio})</span>
-            </span>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="text-[11px] text-zinc-400 hidden sm:inline">
-              Cole a imagem (Ctrl+V) ou clique em Foto → edite → clique em{" "}
-              <strong className="text-white">
-                {selectedItem.targetType === "blog" ? "Salvar no Blog" : "Salvar na Cena"}
-              </strong>
-            </span>
+        <div className="rounded-xl border border-teal-500/40 bg-teal-950/20 px-3.5 py-2.5 space-y-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Target className="h-4 w-4 text-teal-400 shrink-0" />
+              <span className="text-zinc-300 truncate">
+                Destino ativo:{" "}
+                <strong className="text-teal-200">
+                  {selectedItem.targetType === "blog" ? "Capa do Blog" : "Cena Social"} ·{" "}
+                  {selectedItem.label}
+                </strong>{" "}
+                <span className="text-zinc-400">({selectedItem.aspectRatio})</span>
+              </span>
+            </div>
             <button
               type="button"
               onClick={() => setSelectedItem(null)}
@@ -153,8 +100,23 @@ export function GraphicStudioWorkspace({
               Modo Livre
             </button>
           </div>
+
+          <QuickAiLinks
+            prompt={selectedItem.prompt}
+            searchQuery={selectedItem.searchQuery}
+            aspectRatio={selectedItem.aspectRatio}
+          />
         </div>
       )}
+
+      <WikimediaSearchPanel
+        defaultQuery={selectedItem?.searchQuery || "Formula 1 car"}
+        aspectRatio={selectedItem?.aspectRatio || "16:9"}
+        onSelectImageDataUrl={(dataUrl, label) => {
+          setStageImage(dataUrl);
+          setNotice(`Foto "${label}" carregada no palco! Aplique o estilo e salve.`);
+        }}
+      />
 
       {notice && (
         <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300 flex items-center gap-2">
@@ -165,6 +127,7 @@ export function GraphicStudioWorkspace({
       {error && <p className="text-xs text-red-400">{error}</p>}
 
       <GraphicStyleWorkbench
+        initialImage={stageImage}
         defaultAspectRatio={selectedItem?.aspectRatio}
         skipDownload={Boolean(selectedItem)}
         exportButtonLabel={

@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { ImagePlus, Pencil, Search, Upload, X } from "lucide-react";
 import { updateSceneImageAction } from "@/app/actions/social";
 import GraphicStyleWorkbench from "@/components/graphic-style-workbench";
+import { buildGoogleImageSearchUrl, compressDataUrlForAspect } from "@/lib/media/image-utils";
 
 interface Scene {
   startSec: number;
@@ -12,38 +13,6 @@ interface Scene {
   visualPrompt: string;
   onScreenText: string;
   imageDataUrl?: string;
-}
-
-async function compressDataUrlToJpeg(sourceDataUrl: string): Promise<string> {
-  const img = new Image();
-  await new Promise<void>((resolve, reject) => {
-    img.onload = () => resolve();
-    img.onerror = () => reject(new Error("Falha ao carregar imagem exportada."));
-    img.src = sourceDataUrl;
-  });
-
-  const targetW = 1080;
-  const targetH = 1920;
-  const canvas = document.createElement("canvas");
-  canvas.width = targetW;
-  canvas.height = targetH;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas indisponível");
-
-  const scale = Math.max(targetW / img.width, targetH / img.height);
-  const drawW = img.width * scale;
-  const drawH = img.height * scale;
-  ctx.fillStyle = "#000000";
-  ctx.fillRect(0, 0, targetW, targetH);
-  ctx.drawImage(img, (targetW - drawW) / 2, (targetH - drawH) / 2, drawW, drawH);
-
-  let quality = 0.84;
-  let dataUrl = canvas.toDataURL("image/jpeg", quality);
-  while (dataUrl.length > 850_000 && quality > 0.4) {
-    quality -= 0.08;
-    dataUrl = canvas.toDataURL("image/jpeg", quality);
-  }
-  return dataUrl;
 }
 
 function SceneRow({ postId, scene, index }: { postId: string; scene: Scene; index: number }) {
@@ -68,7 +37,7 @@ function SceneRow({ postId, scene, index }: { postId: string; scene: Scene; inde
   async function handleSaveFromWorkbench(exportedDataUrl: string) {
     setError(null);
     try {
-      const compressed = await compressDataUrlToJpeg(exportedDataUrl);
+      const compressed = await compressDataUrlForAspect(exportedDataUrl, "9:16");
       startTransition(async () => {
         const res = await updateSceneImageAction(postId, index, compressed);
         if (!res.ok) {
@@ -134,9 +103,10 @@ function SceneRow({ postId, scene, index }: { postId: string; scene: Scene; inde
           <p className="text-[10px] text-zinc-500">Sugestão visual: {scene.visualPrompt}</p>
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
             <a
-              href={`https://www.google.com/search?tbm=isch&tbs=${encodeURIComponent("isz:l,iar:t")}&q=${encodeURIComponent(
-                `${scene.onScreenText || scene.narration.slice(0, 70)} Formula 1 F1`
-              )}`}
+              href={buildGoogleImageSearchUrl(
+                `${scene.onScreenText || scene.narration.slice(0, 70)} Formula 1 F1`,
+                "9:16"
+              )}
               target="_blank"
               rel="noopener noreferrer"
               className="rounded border border-teal-500/40 bg-teal-500/10 px-2.5 py-0.5 text-[10px] font-medium text-teal-300 hover:bg-teal-500/20 inline-flex items-center gap-1"
