@@ -1,5 +1,6 @@
 import { Sidebar } from "@/components/sidebar";
 import { getActiveProjectContext } from "@/lib/active-project";
+import { getEnabledModules } from "@/lib/project-modules";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export default async function DashboardLayout({
     name: p.name,
     slug: p.slug,
     status: p.status,
+    enabledModules: getEnabledModules(p.metadata),
   }));
 
   return (

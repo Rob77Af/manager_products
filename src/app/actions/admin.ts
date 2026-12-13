@@ -6,8 +6,11 @@ import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { apiKeys, auditLogs, projects } from "@/db/schema";
 import { generateApiKey } from "@/lib/api-key";
+import { ALL_MODULE_IDS, type ProjectModuleId } from "@/lib/project-modules";
 import { runAndPersistHealthCheck } from "@/services/connectors/base-connector";
 import { getConnectorForProject } from "@/services/connectors/registry";
+
+const moduleIdSchema = z.enum(["roadmap", "agenda", "graphic-studio", "blog", "social"]);
 
 const createProjectSchema = z.object({
   name: z.string().min(2, "Nome deve ter pelo menos 2 caracteres"),
@@ -18,6 +21,7 @@ const createProjectSchema = z.object({
   description: z.string().optional(),
   baseUrl: z.string().url("Informe uma URL válida (ex: https://meu-app.vercel.app)"),
   healthEndpoint: z.string().min(1).default("/api/health"),
+  enabledModules: z.array(moduleIdSchema).optional(),
 });
 
 export async function createProjectAction(input: z.infer<typeof createProjectSchema>) {
@@ -43,6 +47,9 @@ export async function createProjectAction(input: z.infer<typeof createProjectSch
         description: parsed.data.description || null,
         baseUrl: parsed.data.baseUrl,
         healthEndpoint: parsed.data.healthEndpoint,
+        metadata: {
+          enabledModules: parsed.data.enabledModules ?? ALL_MODULE_IDS,
+        },
       })
       .returning();
 
@@ -173,4 +180,50 @@ export async function revokeApiKeyAction(keyId: string) {
   revalidatePath("/api-keys");
   revalidatePath("/logs");
   return { ok: true as const };
+}
+
+export async function updateProjectModulesAction(
+  projectId: string,
+  enabledModules: ProjectModuleId[]
+) {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+
+  const parsedModules = z.array(moduleIdSchema).safeParse(enabledModules);
+  if (!parsedModules.success) {
+    return { ok: false as const, error: "Lista de módulos inválida." };
+  }
+
+  const db = getDb();
+  const [project] = await db
+    .select()
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .limit(1);
+
+  if (!project) {
+    return { ok: false as const, error: "Projeto não encontrado." };
+  }
+
+  const nextMetadata: Record<string, unknown> = {
+    ...(project.metadata ?? {}),
+    enabledModules: parsedModules.data,
+  };
+
+  await db
+    .update(projects)
+    .set({ metadata: nextMetadata, updatedAt: new Date() })
+    .where(eq(projects.id, projectId));
+
+  await db.insert(auditLogs).values({
+    projectId: project.id,
+    source: "admin",
+    action: "project_modules_updated",
+    status: "ok",
+    payload: { enabledModules: parsedModules.data },
+  });
+
+  revalidatePath("/", "layout");
+  return { ok: true as const, enabledModules: parsedModules.data };
 }

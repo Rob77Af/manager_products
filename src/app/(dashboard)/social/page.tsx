@@ -2,6 +2,8 @@ import { desc, eq } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { socialConnections, socialPosts } from "@/db/schema";
 import { getActiveProjectContext } from "@/lib/active-project";
+import { isModuleEnabled } from "@/lib/project-modules";
+import { ModuleDisabledNotice } from "@/components/module-disabled-notice";
 import { SocialManager } from "@/components/social-manager";
 import { SocialConnectionsPanel } from "@/components/social-connections-panel";
 
@@ -22,6 +24,14 @@ export default async function SocialPage() {
       <div className="text-sm text-zinc-400">
         Cadastre e selecione um projeto em <strong>Projetos</strong> para acessar o Social Hub.
       </div>
+    );
+  }
+  if (!isModuleEnabled(activeProject.metadata, "social")) {
+    return (
+      <ModuleDisabledNotice
+        projectName={activeProject.name}
+        moduleLabel="Social Hub"
+      />
     );
   }
 

@@ -21,12 +21,14 @@ import {
   PanelLeftOpen,
 } from "lucide-react";
 import { setActiveProjectAction } from "@/app/actions/project-context";
+import { ALL_MODULE_IDS, type ProjectModuleId } from "@/lib/project-modules";
 
 export interface SidebarProject {
   id: string;
   name: string;
   slug: string;
   status: string;
+  enabledModules: ProjectModuleId[];
 }
 
 interface SidebarProps {
@@ -36,13 +38,18 @@ interface SidebarProps {
 
 const SIDEBAR_STORAGE_KEY = "mp_sidebar_collapsed";
 
-const projectNavItems = [
+const projectNavItems: Array<{
+  href: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  moduleId?: ProjectModuleId;
+}> = [
   { href: "/", label: "Visão Geral", icon: LayoutDashboard },
-  { href: "/roadmap", label: "Roadmap & Triagem", icon: ListTodo },
-  { href: "/agenda", label: "Agenda", icon: CalendarDays },
-  { href: "/graphic-studio", label: "Estúdio Gráfico", icon: ImageIcon },
-  { href: "/blog", label: "Blog & CMS", icon: FileText },
-  { href: "/social", label: "Social Hub", icon: Share2 },
+  { href: "/roadmap", label: "Roadmap & Triagem", icon: ListTodo, moduleId: "roadmap" },
+  { href: "/agenda", label: "Agenda", icon: CalendarDays, moduleId: "agenda" },
+  { href: "/graphic-studio", label: "Estúdio Gráfico", icon: ImageIcon, moduleId: "graphic-studio" },
+  { href: "/blog", label: "Blog & CMS", icon: FileText, moduleId: "blog" },
+  { href: "/social", label: "Social Hub", icon: Share2, moduleId: "social" },
   { href: "/api-keys", label: "API Keys", icon: KeyRound },
   { href: "/logs", label: "Logs & Eventos", icon: ScrollText },
 ];
@@ -77,6 +84,10 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
   }
 
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? projects[0] ?? null;
+  const enabledModules = activeProject?.enabledModules ?? ALL_MODULE_IDS;
+  const visibleNavItems = projectNavItems.filter(
+    (item) => !item.moduleId || enabledModules.includes(item.moduleId)
+  );
 
   function handleSelectProject(nextId: string) {
     startTransition(async () => {
@@ -251,7 +262,7 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
           )}
 
           <nav className="space-y-1">
-            {projectNavItems.map((item) => {
+            {visibleNavItems.map((item) => {
               const active = pathname === item.href;
               const Icon = item.icon;
               return (

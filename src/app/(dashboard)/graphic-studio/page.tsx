@@ -2,6 +2,8 @@ import { desc, eq } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { blogPosts, socialPosts } from "@/db/schema";
 import { getActiveProjectContext } from "@/lib/active-project";
+import { isModuleEnabled } from "@/lib/project-modules";
+import { ModuleDisabledNotice } from "@/components/module-disabled-notice";
 import type { OutputAspectRatio } from "@/components/graphic-style-workbench";
 import type { PendingImageNeed } from "@/components/studio-image-queue";
 import { GraphicStudioWorkspace } from "@/components/graphic-studio-workspace";
@@ -30,20 +32,34 @@ export default async function GraphicStudioPage() {
   if (isDatabaseConfigured()) {
     const { activeProject } = await getActiveProjectContext();
     if (activeProject) {
+      if (!isModuleEnabled(activeProject.metadata, "graphic-studio")) {
+        return (
+          <ModuleDisabledNotice
+            projectName={activeProject.name}
+            moduleLabel="Estúdio Gráfico"
+          />
+        );
+      }
+      const blogEnabled = isModuleEnabled(activeProject.metadata, "blog");
+      const socialEnabled = isModuleEnabled(activeProject.metadata, "social");
       const db = getDb();
       const [posts, socials] = await Promise.all([
-        db
-          .select()
-          .from(blogPosts)
-          .where(eq(blogPosts.projectId, activeProject.id))
-          .orderBy(desc(blogPosts.createdAt))
-          .limit(12),
-        db
-          .select()
-          .from(socialPosts)
-          .where(eq(socialPosts.projectId, activeProject.id))
-          .orderBy(desc(socialPosts.createdAt))
-          .limit(10),
+        blogEnabled
+          ? db
+              .select()
+              .from(blogPosts)
+              .where(eq(blogPosts.projectId, activeProject.id))
+              .orderBy(desc(blogPosts.createdAt))
+              .limit(12)
+          : Promise.resolve([]),
+        socialEnabled
+          ? db
+              .select()
+              .from(socialPosts)
+              .where(eq(socialPosts.projectId, activeProject.id))
+              .orderBy(desc(socialPosts.createdAt))
+              .limit(10)
+          : Promise.resolve([]),
       ]);
 
       for (const post of posts) {

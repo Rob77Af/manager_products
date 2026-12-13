@@ -12,6 +12,7 @@ import {
 import { getDb, isDatabaseConfigured } from "@/db";
 import { apiKeys, auditLogs, blogPosts, socialPosts, tasks } from "@/db/schema";
 import { getActiveProjectContext } from "@/lib/active-project";
+import { getEnabledModules } from "@/lib/project-modules";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +67,7 @@ export default async function OverviewPage() {
 
   const openTasks = projectTasks.filter((t) => t.status !== "done").length;
   const publishedBlogs = projectBlogs.filter((b) => b.status === "published").length;
+  const enabledModules = getEnabledModules(activeProject.metadata);
 
   return (
     <div className="space-y-8">
@@ -92,41 +94,47 @@ export default async function OverviewPage() {
       </header>
 
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Link
-          href="/roadmap"
-          className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 hover:border-indigo-500/40 transition-colors"
-        >
-          <div className="flex items-center justify-between text-zinc-400 text-sm mb-2">
-            <span>Tarefas Abertas</span>
-            <ListTodo className="h-4 w-4 text-indigo-400" />
-          </div>
-          <p className="text-3xl font-bold">{openTasks}</p>
-          <p className="text-xs text-zinc-400 mt-1">{projectTasks.length} no total</p>
-        </Link>
+        {enabledModules.includes("roadmap") && (
+          <Link
+            href="/roadmap"
+            className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 hover:border-indigo-500/40 transition-colors"
+          >
+            <div className="flex items-center justify-between text-zinc-400 text-sm mb-2">
+              <span>Tarefas Abertas</span>
+              <ListTodo className="h-4 w-4 text-indigo-400" />
+            </div>
+            <p className="text-3xl font-bold">{openTasks}</p>
+            <p className="text-xs text-zinc-400 mt-1">{projectTasks.length} no total</p>
+          </Link>
+        )}
 
-        <Link
-          href="/blog"
-          className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 hover:border-indigo-500/40 transition-colors"
-        >
-          <div className="flex items-center justify-between text-zinc-400 text-sm mb-2">
-            <span>Blog &amp; CMS</span>
-            <FileText className="h-4 w-4 text-emerald-400" />
-          </div>
-          <p className="text-3xl font-bold">{publishedBlogs}</p>
-          <p className="text-xs text-zinc-400 mt-1">publicadas ({projectBlogs.length} total)</p>
-        </Link>
+        {enabledModules.includes("blog") && (
+          <Link
+            href="/blog"
+            className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 hover:border-indigo-500/40 transition-colors"
+          >
+            <div className="flex items-center justify-between text-zinc-400 text-sm mb-2">
+              <span>Blog &amp; CMS</span>
+              <FileText className="h-4 w-4 text-emerald-400" />
+            </div>
+            <p className="text-3xl font-bold">{publishedBlogs}</p>
+            <p className="text-xs text-zinc-400 mt-1">publicadas ({projectBlogs.length} total)</p>
+          </Link>
+        )}
 
-        <Link
-          href="/social"
-          className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 hover:border-indigo-500/40 transition-colors"
-        >
-          <div className="flex items-center justify-between text-zinc-400 text-sm mb-2">
-            <span>Social Hub</span>
-            <Share2 className="h-4 w-4 text-amber-400" />
-          </div>
-          <p className="text-3xl font-bold">{projectSocials.length}</p>
-          <p className="text-xs text-zinc-400 mt-1">roteiros, posts e Video Kits</p>
-        </Link>
+        {enabledModules.includes("social") && (
+          <Link
+            href="/social"
+            className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 hover:border-indigo-500/40 transition-colors"
+          >
+            <div className="flex items-center justify-between text-zinc-400 text-sm mb-2">
+              <span>Social Hub</span>
+              <Share2 className="h-4 w-4 text-amber-400" />
+            </div>
+            <p className="text-3xl font-bold">{projectSocials.length}</p>
+            <p className="text-xs text-zinc-400 mt-1">roteiros, posts e Video Kits</p>
+          </Link>
+        )}
 
         <Link
           href="/api-keys"
