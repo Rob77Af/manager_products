@@ -12,6 +12,7 @@ interface QuickAiLinksProps {
 }
 
 const FREE_GENERATORS = [
+  { id: "google-ai", label: "Google Modo IA", url: "https://www.google.com/search?udm=50" },
   { id: "imagefx", label: "ImageFX", url: "https://labs.google/fx/tools/image-fx" },
   { id: "grok", label: "Grok", url: "https://x.com/i/grok" },
   { id: "leonardo", label: "Leonardo", url: "https://app.leonardo.ai/image-generation" },
@@ -27,7 +28,11 @@ export function QuickAiLinks({ prompt, searchQuery, aspectRatio }: QuickAiLinksP
       setCopiedTool(id);
       setTimeout(() => setCopiedTool((curr) => (curr === id ? null : curr)), 2000);
     }
-    window.open(url, "_blank", "noopener,noreferrer");
+    const targetUrl =
+      id === "google-ai" && prompt
+        ? `https://www.google.com/search?udm=50&q=${encodeURIComponent(`Gere uma imagem ${aspectRatio}: ${prompt}`)}`
+        : url;
+    window.open(targetUrl, "_blank", "noopener,noreferrer");
   }
 
   const googleUrl = buildGoogleImageSearchUrl(searchQuery, aspectRatio);
