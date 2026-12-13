@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Check, ExternalLink, Sparkles } from "lucide-react";
-import type { OutputAspectRatio } from "@/components/graphic-style-workbench";
+import type { OutputAspectRatio } from "@/components/studio/graphic-style-workbench";
 import { buildGoogleImageSearchUrl } from "@/lib/media/image-utils";
 
 interface QuickAiLinksProps {

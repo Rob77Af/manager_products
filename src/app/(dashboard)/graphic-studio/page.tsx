@@ -3,10 +3,10 @@ import { getDb, isDatabaseConfigured } from "@/db";
 import { blogPosts, socialPosts } from "@/db/schema";
 import { getActiveProjectContext } from "@/lib/active-project";
 import { isModuleEnabled } from "@/lib/project-modules";
-import { ModuleDisabledNotice } from "@/components/module-disabled-notice";
-import type { OutputAspectRatio } from "@/components/graphic-style-workbench";
-import type { PendingImageNeed } from "@/components/studio-image-queue";
-import { GraphicStudioWorkspace } from "@/components/graphic-studio-workspace";
+import { ModuleDisabledNotice } from "@/components/layout/module-disabled-notice";
+import type { OutputAspectRatio } from "@/components/studio/graphic-style-workbench";
+import type { PendingImageNeed } from "@/components/studio/studio-image-queue";
+import { GraphicStudioWorkspace } from "@/components/studio/graphic-studio-workspace";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,10 @@ function resolveSocialAspect(platform: string, format: string): {
   platformLabel: string;
 } {
   if (format === "short" || format === "reel" || platform === "tiktok") {
-    return { aspectRatio: "9:16", platformLabel: platform === "tiktok" ? "TikTok" : "Reels/Shorts" };
+    return {
+      aspectRatio: "9:16",
+      platformLabel: platform === "tiktok" ? "TikTok" : "Reels/Shorts",
+    };
   }
   if (platform === "youtube" && format === "video") {
     return { aspectRatio: "16:9", platformLabel: "YouTube" };
@@ -26,12 +29,19 @@ function resolveSocialAspect(platform: string, format: string): {
   return { aspectRatio: "1:1", platformLabel: platform.toUpperCase() };
 }
 
-export default async function GraphicStudioPage() {
+export default async function GraphicStudioPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ focus?: string }>;
+}) {
+  const { focus } = await searchParams;
   const pendingItems: PendingImageNeed[] = [];
+  let activeProjectName: string | undefined;
 
   if (isDatabaseConfigured()) {
     const { activeProject } = await getActiveProjectContext();
     if (activeProject) {
+      activeProjectName = activeProject.name;
       if (!isModuleEnabled(activeProject.metadata, "graphic-studio")) {
         return (
           <ModuleDisabledNotice
@@ -63,7 +73,7 @@ export default async function GraphicStudioPage() {
       ]);
 
       for (const post of posts) {
-        if (!post.coverImageUrl) {
+        if (!post.coverImageUrl || focus === `blog-${post.id}`) {
           pendingItems.push({
             id: `blog-${post.id}`,
             source: "blog",
@@ -85,9 +95,10 @@ export default async function GraphicStudioPage() {
             social.format
           );
           social.scenesJson.forEach((scene, idx) => {
-            if (!scene.imageDataUrl) {
+            const itemId = `social-${social.id}-${idx}`;
+            if (!scene.imageDataUrl || focus === itemId) {
               pendingItems.push({
-                id: `social-${social.id}-${idx}`,
+                id: itemId,
                 source: "social",
                 targetType: "social_scene",
                 targetPostId: social.id,
@@ -105,5 +116,11 @@ export default async function GraphicStudioPage() {
     }
   }
 
-  return <GraphicStudioWorkspace initialItems={pendingItems.slice(0, 18)} />;
+  return (
+    <GraphicStudioWorkspace
+      projectName={activeProjectName}
+      initialItems={pendingItems.slice(0, 18)}
+      initialFocusId={focus}
+    />
+  );
 }

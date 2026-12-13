@@ -1,4 +1,4 @@
-import type { OutputAspectRatio } from "@/components/graphic-style-workbench";
+import type { OutputAspectRatio } from "@/components/studio/graphic-style-workbench";
 
 export function getDimensionsForAspect(aspect: OutputAspectRatio): { w: number; h: number } {
   switch (aspect) {

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Check, Copy, ExternalLink, Image as ImageIcon, Layers, Target } from "lucide-react";
-import type { OutputAspectRatio } from "@/components/graphic-style-workbench";
+import type { OutputAspectRatio } from "@/components/studio/graphic-style-workbench";
 import { buildGoogleImageSearchUrl } from "@/lib/media/image-utils";
 
 export interface PendingImageNeed {

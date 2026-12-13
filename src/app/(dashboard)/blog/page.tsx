@@ -3,8 +3,8 @@ import { getDb, isDatabaseConfigured } from "@/db";
 import { blogPosts, blogReports } from "@/db/schema";
 import { getActiveProjectContext } from "@/lib/active-project";
 import { isModuleEnabled } from "@/lib/project-modules";
-import { ModuleDisabledNotice } from "@/components/module-disabled-notice";
-import { BlogManager } from "@/components/blog-manager";
+import { ModuleDisabledNotice } from "@/components/layout/module-disabled-notice";
+import { BlogManager } from "@/components/blog/blog-manager";
 
 export const dynamic = "force-dynamic";
 
@@ -53,21 +53,12 @@ export default async function BlogPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold tracking-tight">
-          Blog &amp; CMS · {activeProject.name}
-        </h1>
-        <p className="text-sm text-zinc-400">
-          Matérias, automação de clipping e publicações do projeto ativo.
-        </p>
-      </header>
-
-      <BlogManager
-        projects={[activeProject]}
-        initialPosts={projectPosts}
-        reportCountByPostId={reportCountByPostId}
-      />
-    </div>
+    <BlogManager
+      project={activeProject}
+      initialPosts={projectPosts}
+      reportCountByPostId={reportCountByPostId}
+      studioEnabled={isModuleEnabled(activeProject.metadata, "graphic-studio")}
+      socialEnabled={isModuleEnabled(activeProject.metadata, "social")}
+    />
   );
 }

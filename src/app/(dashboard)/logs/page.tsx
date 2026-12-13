@@ -1,7 +1,11 @@
 import { desc, eq } from "drizzle-orm";
+import { ScrollText } from "lucide-react";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { auditLogs, projects } from "@/db/schema";
 import { getActiveProjectContext } from "@/lib/active-project";
+import { PageHeader } from "@/components/ui/page-header";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { EmptyState } from "@/components/ui/empty-state";
 
 export const dynamic = "force-dynamic";
 
@@ -40,21 +44,24 @@ export default async function LogsPage() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold tracking-tight">
-          Logs &amp; Eventos · {activeProject.name}
-        </h1>
-        <p className="text-sm text-zinc-400">
-          Histórico das últimas 50 ações administrativas, health checks e eventos de {activeProject.name}.
-        </p>
-      </header>
+      <PageHeader
+        title="Logs & Eventos"
+        description={`Histórico das últimas 50 ações administrativas, health checks e eventos de ${activeProject.name}.`}
+        projectBadge={{
+          name: activeProject.name,
+          slug: activeProject.slug,
+          status: activeProject.status,
+        }}
+      />
 
       {logs.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-zinc-800 p-8 text-center text-sm text-zinc-400">
-          Nenhum evento registrado ainda para este projeto.
-        </div>
+        <EmptyState
+          icon={<ScrollText className="h-5 w-5" />}
+          title="Nenhum evento registrado"
+          description="As chamadas da API e ações executadas neste projeto aparecerão aqui."
+        />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-zinc-800">
+        <div className="overflow-x-auto border border-zinc-800 bg-zinc-900/30">
           <table className="w-full text-left text-sm">
             <thead className="bg-zinc-900/80 text-xs uppercase text-zinc-400 border-b border-zinc-800">
               <tr>
@@ -71,21 +78,13 @@ export default async function LogsPage() {
                     {new Date(log.createdAt).toLocaleString("pt-BR")}
                   </td>
                   <td className="px-4 py-3">
-                    <span className="rounded bg-zinc-800 px-2 py-0.5 text-xs uppercase text-zinc-300">
+                    <span className="bg-zinc-800 px-2 py-0.5 text-[10px] font-semibold uppercase text-zinc-300">
                       {log.source}
                     </span>
                   </td>
                   <td className="px-4 py-3 font-mono text-xs text-zinc-200">{log.action}</td>
                   <td className="px-4 py-3">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-xs ${
-                        log.status === "ok"
-                          ? "bg-emerald-500/15 text-emerald-300"
-                          : "bg-amber-500/15 text-amber-300"
-                      }`}
-                    >
-                      {log.status}
-                    </span>
+                    <StatusBadge status={log.status} />
                   </td>
                 </tr>
               ))}

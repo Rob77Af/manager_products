@@ -3,8 +3,8 @@ import { getDb, isDatabaseConfigured } from "@/db";
 import { roadmapTriage, tasks } from "@/db/schema";
 import { getActiveProjectContext } from "@/lib/active-project";
 import { isModuleEnabled } from "@/lib/project-modules";
-import { ModuleDisabledNotice } from "@/components/module-disabled-notice";
-import { RoadmapManager } from "@/components/roadmap-manager";
+import { ModuleDisabledNotice } from "@/components/layout/module-disabled-notice";
+import { RoadmapManager } from "@/components/roadmap/roadmap-manager";
 
 export const dynamic = "force-dynamic";
 
@@ -49,21 +49,10 @@ export default async function RoadmapPage() {
   ]);
 
   return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold tracking-tight">
-          Roadmap &amp; Triagem · {activeProject.name}
-        </h1>
-        <p className="text-sm text-zinc-400">
-          Backlog, triagem de ideias e tarefas exclusivas do projeto ativo.
-        </p>
-      </header>
-
-      <RoadmapManager
-        projects={[activeProject]}
-        initialTasks={projectTasks}
-        initialTriage={projectTriage}
-      />
-    </div>
+    <RoadmapManager
+      project={activeProject}
+      initialTasks={projectTasks}
+      initialTriage={projectTriage}
+    />
   );
 }

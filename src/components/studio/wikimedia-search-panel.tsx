@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Image as ImageIcon, Loader2, Search } from "lucide-react";
-import type { OutputAspectRatio } from "@/components/graphic-style-workbench";
+import type { OutputAspectRatio } from "@/components/studio/graphic-style-workbench";
 
 interface WikimediaResult {
   title: string;

@@ -3,13 +3,18 @@ import { getDb, isDatabaseConfigured } from "@/db";
 import { socialConnections, socialPosts } from "@/db/schema";
 import { getActiveProjectContext } from "@/lib/active-project";
 import { isModuleEnabled } from "@/lib/project-modules";
-import { ModuleDisabledNotice } from "@/components/module-disabled-notice";
-import { SocialManager } from "@/components/social-manager";
-import { SocialConnectionsPanel } from "@/components/social-connections-panel";
+import { ModuleDisabledNotice } from "@/components/layout/module-disabled-notice";
+import { SocialManager } from "@/components/social/social-manager";
 
 export const dynamic = "force-dynamic";
 
-export default async function SocialPage() {
+export default async function SocialPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const { tab } = await searchParams;
+
   if (!isDatabaseConfigured()) {
     return (
       <div className="text-sm text-amber-300">
@@ -49,22 +54,12 @@ export default async function SocialPage() {
   ]);
 
   return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold tracking-tight">
-          Social Hub · {activeProject.name}
-        </h1>
-        <p className="text-sm text-zinc-400">
-          Roteiros, Video Kits, legendas e agendamentos exclusivos do projeto ativo.
-        </p>
-      </header>
-
-      <SocialConnectionsPanel
-        projectId={activeProject.id}
-        connections={projectConnections}
-      />
-
-      <SocialManager projects={[activeProject]} initialPosts={projectSocialPosts} />
-    </div>
+    <SocialManager
+      project={activeProject}
+      initialPosts={projectSocialPosts}
+      initialConnections={projectConnections}
+      studioEnabled={isModuleEnabled(activeProject.metadata, "graphic-studio")}
+      initialTab={tab === "connections" ? "connections" : "queue"}
+    />
   );
 }

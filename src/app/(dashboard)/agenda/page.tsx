@@ -3,8 +3,8 @@ import { getDb, isDatabaseConfigured } from "@/db";
 import { workAgendaEntries } from "@/db/schema";
 import { getActiveProjectContext } from "@/lib/active-project";
 import { isModuleEnabled } from "@/lib/project-modules";
-import { ModuleDisabledNotice } from "@/components/module-disabled-notice";
-import { AgendaManager } from "@/components/agenda-manager";
+import { ModuleDisabledNotice } from "@/components/layout/module-disabled-notice";
+import { AgendaManager } from "@/components/agenda/agenda-manager";
 
 export const dynamic = "force-dynamic";
 
@@ -41,18 +41,5 @@ export default async function AgendaPage() {
     .where(eq(workAgendaEntries.projectId, activeProject.id))
     .orderBy(desc(workAgendaEntries.workDate));
 
-  return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold tracking-tight">
-          Agenda de Trabalho · {activeProject.name}
-        </h1>
-        <p className="text-sm text-zinc-400">
-          Diário de entregas, commits e notas operacionais do projeto ativo.
-        </p>
-      </header>
-
-      <AgendaManager projects={[activeProject]} initialEntries={entries} />
-    </div>
-  );
+  return <AgendaManager project={activeProject} initialEntries={entries} />;
 }

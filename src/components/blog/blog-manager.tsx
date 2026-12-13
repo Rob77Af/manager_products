@@ -1,0 +1,738 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import Link from "next/link";
+import {
+  ArrowRight,
+  Check,
+  Eye,
+  FileText,
+  Film,
+  Image as ImageIcon,
+  Pencil,
+  Plus,
+  Search,
+  Share2,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react";
+import type { BlogPost, Project } from "@/db/schema";
+import {
+  deleteBlogPostAction,
+  runBlogAutomationAction,
+  saveBlogPostAction,
+  updateBlogStatusAction,
+} from "@/app/actions/blog";
+import {
+  generateSocialPackFromBlogAction,
+  generateVideoKitFromBlogAction,
+} from "@/app/actions/social";
+import { PageHeader } from "@/components/ui/page-header";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { EmptyState } from "@/components/ui/empty-state";
+
+interface BlogManagerProps {
+  project: Project;
+  initialPosts: BlogPost[];
+  reportCountByPostId?: Record<string, number>;
+  studioEnabled?: boolean;
+  socialEnabled?: boolean;
+}
+
+type BlogFilterTab =
+  | "all"
+  | "pending_review"
+  | "published"
+  | "draft"
+  | "no_cover"
+  | "reported";
+
+export function BlogManager({
+  project,
+  initialPosts,
+  reportCountByPostId = {},
+  studioEnabled = true,
+  socialEnabled = true,
+}: BlogManagerProps) {
+  const [filterTab, setFilterTab] = useState<BlogFilterTab>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [showAutomation, setShowAutomation] = useState(false);
+
+  const [viewMode, setViewMode] = useState<"edit" | "preview">("edit");
+  const [editingId, setEditingId] = useState<string | undefined>(undefined);
+  const [title, setTitle] = useState("");
+  const [slug, setSlug] = useState("");
+  const [deck, setDeck] = useState("");
+  const [category, setCategory] = useState("Editorial F1");
+  const [authorName, setAuthorName] = useState("TS1 Editorial");
+  const [coverImageUrl, setCoverImageUrl] = useState("");
+  const [contentMd, setContentMd] = useState("");
+  const [status, setStatus] = useState<
+    "pending_review" | "draft" | "published" | "archived"
+  >("draft");
+  const [error, setError] = useState<string | null>(null);
+  const [automationTopic, setAutomationTopic] = useState("");
+  const [notice, setNotice] = useState<{ text: string; showSocialLink?: boolean } | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  const counts = {
+    all: initialPosts.length,
+    pending_review: initialPosts.filter((p) => p.status === "pending_review").length,
+    published: initialPosts.filter((p) => p.status === "published").length,
+    draft: initialPosts.filter((p) => p.status === "draft").length,
+    no_cover: initialPosts.filter((p) => !p.coverImageUrl).length,
+    reported: initialPosts.filter((p) => (reportCountByPostId[p.id] ?? 0) > 0).length,
+  };
+
+  const filteredPosts = initialPosts.filter((post) => {
+    if (filterTab === "pending_review" && post.status !== "pending_review") return false;
+    if (filterTab === "published" && post.status !== "published") return false;
+    if (filterTab === "draft" && post.status !== "draft") return false;
+    if (filterTab === "no_cover" && Boolean(post.coverImageUrl)) return false;
+    if (filterTab === "reported" && (reportCountByPostId[post.id] ?? 0) === 0) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      return (
+        post.title.toLowerCase().includes(q) ||
+        post.category.toLowerCase().includes(q) ||
+        post.slug.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+
+  function resetForm(closeAfter = true) {
+    setEditingId(undefined);
+    setTitle("");
+    setSlug("");
+    setDeck("");
+    setCategory("Editorial F1");
+    setAuthorName("TS1 Editorial");
+    setContentMd("");
+    setCoverImageUrl("");
+    setStatus("draft");
+    setViewMode("edit");
+    if (closeAfter) setShowForm(false);
+  }
+
+  function openNewPostForm() {
+    if (showForm && !editingId) {
+      setShowForm(false);
+      return;
+    }
+    resetForm(false);
+    setShowForm(true);
+  }
+
+  function loadPost(post: BlogPost, mode: "edit" | "preview" = "edit") {
+    setEditingId(post.id);
+    setTitle(post.title);
+    setSlug(post.slug);
+    setDeck(post.deck);
+    setCategory(post.category);
+    setAuthorName(post.authorName);
+    setCoverImageUrl(post.coverImageUrl);
+    setContentMd(post.contentMd);
+    setStatus(post.status);
+    setViewMode(mode);
+    setShowForm(true);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    startTransition(async () => {
+      const res = await saveBlogPostAction({
+        id: editingId,
+        projectId: project.id,
+        title,
+        slug: slug || undefined,
+        deck,
+        category,
+        authorName,
+        coverImageUrl,
+        contentMd,
+        status,
+      });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      resetForm(true);
+      setNotice({ text: editingId ? "Matéria atualizada com sucesso." : "Matéria criada com sucesso." });
+    });
+  }
+
+  function handleRunAutomation() {
+    setError(null);
+    setNotice(null);
+    startTransition(async () => {
+      const res = await runBlogAutomationAction(project.id, automationTopic || undefined);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setAutomationTopic("");
+      setNotice({ text: res.summary });
+    });
+  }
+
+  const tabs: Array<{ id: BlogFilterTab; label: string; count: number; show?: boolean }> = [
+    { id: "all", label: "Todas", count: counts.all, show: true },
+    { id: "pending_review", label: "Em revisão", count: counts.pending_review, show: true },
+    { id: "published", label: "Publicadas", count: counts.published, show: true },
+    { id: "draft", label: "Rascunhos", count: counts.draft, show: true },
+    { id: "no_cover", label: "Sem capa", count: counts.no_cover, show: true },
+    { id: "reported", label: "Reportadas", count: counts.reported, show: counts.reported > 0 },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Blog & CMS"
+        description="Passo 1 do fluxo editorial: gere matérias via clipping ou manualmente, envie para o Estúdio Gráfico criar a capa e transforme em Vídeo 9:16 ou Social Pack."
+        projectBadge={{ name: project.name, slug: project.slug, status: project.status }}
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setShowAutomation((v) => !v)}
+              className={`inline-flex items-center gap-2 border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                showAutomation
+                  ? "border-indigo-500/60 bg-indigo-500/20 text-indigo-200"
+                  : "border-indigo-500/30 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20"
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Clipping F1 com IA
+            </button>
+            <button
+              type="button"
+              onClick={openNewPostForm}
+              className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                showForm && !editingId
+                  ? "border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800"
+                  : "bg-indigo-600 text-white hover:bg-indigo-500"
+              }`}
+            >
+              {showForm && !editingId ? (
+                <>
+                  <X className="h-3.5 w-3.5" />
+                  Fechar Editor
+                </>
+              ) : (
+                <>
+                  <Plus className="h-3.5 w-3.5" />
+                  Nova Matéria
+                </>
+              )}
+            </button>
+          </>
+        }
+      />
+
+      {error && (
+        <p className="text-sm text-red-300 bg-red-500/10 border border-red-500/30 px-4 py-2.5">
+          {error}
+        </p>
+      )}
+
+      {notice && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300">
+          <span>{notice.text}</span>
+          {notice.showSocialLink && (
+            <Link
+              href="/social"
+              className="inline-flex items-center gap-1.5 bg-emerald-600/20 border border-emerald-500/40 px-3 py-1 text-xs font-semibold text-emerald-200 hover:bg-emerald-600/30"
+            >
+              Abrir no Social Hub
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          )}
+        </div>
+      )}
+
+      {showAutomation && (
+        <section className="border border-indigo-500/30 bg-indigo-500/5 p-4 space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold flex items-center gap-2 text-indigo-200">
+                <Sparkles className="h-4 w-4 text-indigo-400" />
+                Automação de Conteúdo F1 (Site Oficial + Equipes + Portais)
+              </h2>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Coleta notícias recentes do Formula1.com, canais oficiais, Motorsport, Autosport, BBC, Sky Sports e The Race, gerando uma matéria em revisão.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAutomation(false)}
+              className="p-1 text-zinc-400 hover:text-zinc-200 cursor-pointer"
+              title="Fechar painel"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="text"
+              placeholder="Foco editorial opcional (ex: GP da Austrália, Ferrari, regulamento 2026)"
+              value={automationTopic}
+              onChange={(e) => setAutomationTopic(e.target.value)}
+              className="flex-1 min-w-[240px] border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+            />
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={handleRunAutomation}
+              className="bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {isPending ? "Coletando & Gerando..." : "Pesquisar Fontes & Gerar Matéria"}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {showForm && (
+        <form
+          onSubmit={handleSubmit}
+          className="border border-zinc-800 bg-zinc-900/60 p-5 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold flex items-center gap-2">
+              {editingId ? (
+                <>
+                  <Pencil className="h-4 w-4 text-indigo-400" />
+                  Editar Matéria
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4 text-indigo-400" />
+                  Nova Matéria
+                </>
+              )}
+            </h2>
+            <div className="flex items-center gap-2">
+              <div className="inline-flex border border-zinc-800 bg-zinc-950 p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setViewMode("edit")}
+                  className={`px-2.5 py-1 inline-flex items-center gap-1 cursor-pointer ${
+                    viewMode === "edit"
+                      ? "bg-indigo-600 text-white"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  <Pencil className="h-3 w-3" />
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("preview")}
+                  className={`px-2.5 py-1 inline-flex items-center gap-1 cursor-pointer ${
+                    viewMode === "preview"
+                      ? "bg-indigo-600 text-white"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  <Eye className="h-3 w-3" />
+                  Leitura
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => resetForm(true)}
+                className="text-xs text-zinc-400 hover:text-zinc-200 cursor-pointer"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <input
+              type="text"
+              required
+              placeholder="Título da matéria"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+            />
+            <input
+              type="text"
+              placeholder="Slug (opcional, gerado automaticamente)"
+              value={slug}
+              onChange={(e) => setSlug(e.target.value)}
+              className="border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+            />
+            <input
+              type="text"
+              placeholder="Categoria (ex: Editorial F1)"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+            />
+            <div className="flex gap-2">
+              <input
+                type="text"
+                placeholder="Autor"
+                value={authorName}
+                onChange={(e) => setAuthorName(e.target.value)}
+                className="flex-1 border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+              />
+              <select
+                value={status}
+                onChange={(e) =>
+                  setStatus(
+                    e.target.value as "pending_review" | "draft" | "published" | "archived"
+                  )
+                }
+                className="border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+              >
+                <option value="draft">Rascunho</option>
+                <option value="pending_review">Em revisão</option>
+                <option value="published">Publicado</option>
+                <option value="archived">Arquivado</option>
+              </select>
+            </div>
+          </div>
+
+          <input
+            type="text"
+            placeholder="Subtítulo / Deck (resumo curto)"
+            value={deck}
+            onChange={(e) => setDeck(e.target.value)}
+            className="w-full border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+          />
+
+          <input
+            type="text"
+            placeholder="URL da imagem de capa (opcional — ou crie no Estúdio Gráfico)"
+            value={coverImageUrl}
+            onChange={(e) => setCoverImageUrl(e.target.value)}
+            className="w-full border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+          />
+
+          {viewMode === "preview" ? (
+            <article className="border border-zinc-800 bg-zinc-950/90 p-6 sm:p-8 space-y-4 max-w-3xl">
+              <div className="flex flex-wrap items-center gap-2 text-xs uppercase tracking-wider text-indigo-400">
+                <span>{category || "Editorial"}</span>
+                <span className="text-zinc-600">·</span>
+                <span className="text-zinc-400">{authorName || "Editorial"}</span>
+              </div>
+              <h3 className="text-2xl font-bold text-zinc-100 leading-tight">
+                {title || "Sem título"}
+              </h3>
+              {deck && <p className="text-base italic text-zinc-300 leading-relaxed">{deck}</p>}
+              <hr className="border-zinc-800" />
+              <div className="space-y-4 text-[15px] leading-7 text-zinc-200">
+                {(contentMd || "Nenhum conteúdo preenchido.")
+                  .split(/\n{2,}/)
+                  .map((block, idx) => {
+                    const trimmed = block.trim();
+                    if (!trimmed) return null;
+                    if (trimmed.startsWith("### ")) {
+                      return (
+                        <h5 key={idx} className="text-lg font-semibold text-zinc-100 pt-2">
+                          {trimmed.slice(4)}
+                        </h5>
+                      );
+                    }
+                    if (trimmed.startsWith("## ")) {
+                      return (
+                        <h4 key={idx} className="text-xl font-bold text-zinc-100 pt-3">
+                          {trimmed.slice(3)}
+                        </h4>
+                      );
+                    }
+                    if (trimmed.startsWith("- ")) {
+                      const items = trimmed.split("\n").map((l) => l.replace(/^- /, "").trim());
+                      return (
+                        <ul key={idx} className="list-disc pl-5 space-y-1.5 text-zinc-300">
+                          {items.map((item, j) => (
+                            <li key={j}>{item}</li>
+                          ))}
+                        </ul>
+                      );
+                    }
+                    return (
+                      <p key={idx} className="whitespace-pre-line">
+                        {trimmed}
+                      </p>
+                    );
+                  })}
+              </div>
+            </article>
+          ) : (
+            <textarea
+              rows={12}
+              placeholder="Conteúdo em Markdown..."
+              value={contentMd}
+              onChange={(e) => setContentMd(e.target.value)}
+              className="w-full border border-zinc-800 bg-zinc-950 px-4 py-3 text-sm leading-relaxed text-zinc-100"
+            />
+          )}
+
+          <div className="flex items-center gap-2">
+            <button
+              type="submit"
+              disabled={isPending}
+              className="bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50 cursor-pointer"
+            >
+              {editingId ? "Salvar Alterações" : "Criar Matéria"}
+            </button>
+            <button
+              type="button"
+              onClick={() => resetForm(true)}
+              className="border border-zinc-700 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-800 cursor-pointer"
+            >
+              Cancelar
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Barra de Filtros e Busca */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {tabs
+            .filter((t) => t.show)
+            .map((tab) => {
+              const active = filterTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFilterTab(tab.id)}
+                  className={`border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    active
+                      ? "border-indigo-500/60 bg-indigo-600/20 text-indigo-200"
+                      : "border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  {tab.label} ({tab.count})
+                </button>
+              );
+            })}
+        </div>
+
+        <div className="relative w-full lg:w-64">
+          <Search className="h-3.5 w-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Filtrar matérias..."
+            className="w-full border border-zinc-800 bg-zinc-950 pl-8 pr-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500"
+          />
+        </div>
+      </div>
+
+      {/* Lista de Matérias */}
+      <section className="space-y-3">
+        {filteredPosts.length === 0 ? (
+          <EmptyState
+            icon={<FileText className="h-5 w-5" />}
+            title="Nenhuma matéria encontrada"
+            description={
+              initialPosts.length === 0
+                ? "Crie uma matéria manualmente ou clique em Clipping F1 com IA para gerar automaticamente."
+                : "Nenhuma matéria corresponde aos filtros aplicados."
+            }
+          />
+        ) : (
+          <div className="space-y-3">
+            {filteredPosts.map((post) => {
+              const reports = reportCountByPostId[post.id] ?? 0;
+              const hasCover = Boolean(post.coverImageUrl);
+              return (
+                <div
+                  key={post.id}
+                  className="border border-zinc-800 bg-zinc-900/50 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                >
+                  <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                    {/* Miniatura da Capa (16:9) */}
+                    <div className="hidden sm:block shrink-0 w-28 aspect-video border border-zinc-800 bg-zinc-950 overflow-hidden">
+                      {hasCover ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={post.coverImageUrl}
+                          alt={post.title}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : studioEnabled ? (
+                        <Link
+                          href={`/graphic-studio?focus=blog-${post.id}`}
+                          className="w-full h-full flex flex-col items-center justify-center gap-1 text-[10px] text-zinc-500 hover:text-teal-300 transition-colors"
+                          title="Criar capa no Estúdio Gráfico"
+                        >
+                          <ImageIcon className="h-4 w-4" />
+                          <span>Criar capa</span>
+                        </Link>
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-[10px] text-zinc-600">
+                          Sem capa
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => loadPost(post, "edit")}
+                          className="text-sm font-semibold text-zinc-100 hover:text-indigo-300 text-left cursor-pointer"
+                        >
+                          {post.title}
+                        </button>
+                        <StatusBadge status={post.status} />
+                        {!hasCover && (
+                          <span className="border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                            Falta capa
+                          </span>
+                        )}
+                        {reports > 0 && (
+                          <span className="border border-red-500/30 bg-red-500/15 px-2 py-0.5 text-[10px] uppercase font-semibold text-red-300">
+                            Reportado ({reports})
+                          </span>
+                        )}
+                      </div>
+
+                      {post.deck && (
+                        <p className="text-xs text-zinc-400 line-clamp-1">{post.deck}</p>
+                      )}
+
+                      <p className="text-[11px] text-zinc-500 truncate">
+                        /{post.slug} · {post.category} · {post.authorName}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Ações do Fluxo Editorial */}
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => loadPost(post, "preview")}
+                      className="border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 inline-flex items-center gap-1 cursor-pointer"
+                      title="Abrir em modo de leitura"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      Ler
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => loadPost(post, "edit")}
+                      className="border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 inline-flex items-center gap-1 cursor-pointer"
+                      title="Editar matéria"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Editar
+                    </button>
+
+                    {studioEnabled && (
+                      <Link
+                        href={`/graphic-studio?focus=blog-${post.id}`}
+                        className={`border px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1 transition-colors ${
+                          hasCover
+                            ? "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-teal-500/40 hover:text-teal-300"
+                            : "border-teal-500/40 bg-teal-500/15 text-teal-300 hover:bg-teal-500/25"
+                        }`}
+                        title="Abrir esta matéria no Estúdio Gráfico para criar ou editar a capa 16:9"
+                      >
+                        <ImageIcon className="h-3.5 w-3.5" />
+                        {hasCover ? "Trocar Capa" : "Capa no Estúdio"}
+                      </Link>
+                    )}
+
+                    {socialEnabled && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={isPending}
+                          onClick={() =>
+                            startTransition(async () => {
+                              setError(null);
+                              const res = await generateVideoKitFromBlogAction(post.id);
+                              if (!res.ok) {
+                                setError(res.error);
+                              } else {
+                                setNotice({ text: res.summary, showSocialLink: true });
+                              }
+                            })
+                          }
+                          className="border border-amber-500/30 bg-amber-500/15 px-2.5 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/25 inline-flex items-center gap-1 cursor-pointer"
+                          title="Gerar Video Kit 9:16 (roteiro cena-a-cena + áudio TTS + legendas SRT)"
+                        >
+                          <Film className="h-3.5 w-3.5" />
+                          Gerar Vídeo
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isPending}
+                          onClick={() =>
+                            startTransition(async () => {
+                              setError(null);
+                              const res = await generateSocialPackFromBlogAction(post.id);
+                              if (!res.ok) {
+                                setError(res.error);
+                              } else {
+                                setNotice({ text: res.summary, showSocialLink: true });
+                              }
+                            })
+                          }
+                          className="border border-indigo-500/30 bg-indigo-500/15 px-2.5 py-1.5 text-xs font-medium text-indigo-300 hover:bg-indigo-500/25 inline-flex items-center gap-1 cursor-pointer"
+                          title="Gerar roteiro TikTok/Shorts, Instagram e X"
+                        >
+                          <Share2 className="h-3.5 w-3.5" />
+                          Social Pack
+                        </button>
+                      </>
+                    )}
+
+                    {post.status !== "published" && (
+                      <button
+                        type="button"
+                        disabled={isPending}
+                        onClick={() =>
+                          startTransition(() => {
+                            void updateBlogStatusAction(post.id, "published");
+                          })
+                        }
+                        className="border border-emerald-500/30 bg-emerald-600/20 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-600/30 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        Publicar
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() =>
+                        startTransition(() => {
+                          void deleteBlogPostAction(post.id);
+                        })
+                      }
+                      className="border border-transparent p-1.5 text-zinc-500 hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-400 cursor-pointer"
+                      title="Excluir matéria"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
