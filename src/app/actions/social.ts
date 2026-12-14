@@ -70,6 +70,7 @@ export async function saveSocialPostAction(input: z.infer<typeof saveSocialSchem
   }
 
   revalidatePath("/social");
+  revalidatePath("/graphic-studio");
   return { ok: true as const };
 }
 
@@ -90,6 +91,7 @@ export async function updateSocialStatusAction(
     })
     .where(eq(socialPosts.id, postId));
   revalidatePath("/social");
+  revalidatePath("/graphic-studio");
   return { ok: true as const };
 }
 
@@ -100,6 +102,7 @@ export async function deleteSocialPostAction(postId: string) {
   const db = getDb();
   await db.delete(socialPosts).where(eq(socialPosts.id, postId));
   revalidatePath("/social");
+  revalidatePath("/graphic-studio");
   return { ok: true as const };
 }
 
@@ -324,6 +327,7 @@ export async function updateSceneImageAction(
     .where(eq(socialPosts.id, postId));
 
   revalidatePath("/social");
+  revalidatePath("/graphic-studio");
   return { ok: true as const };
 }
 
@@ -378,6 +382,7 @@ export async function saveSocialConnectionAction(input: {
   }
 
   revalidatePath("/social");
+  revalidatePath("/graphic-studio");
   return { ok: true as const };
 }
 

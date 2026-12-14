@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, CheckCircle2, Image as ImageIcon, Target, X } from "lucide-react";
 import GraphicStyleWorkbench from "@/components/studio/graphic-style-workbench";
@@ -10,6 +10,36 @@ import { WikimediaSearchPanel } from "@/components/studio/wikimedia-search-panel
 import { compressDataUrlForAspect } from "@/lib/media/image-utils";
 import { updateBlogCoverImageAction } from "@/app/actions/blog";
 import { updateSceneImageAction } from "@/app/actions/social";
+
+function pickNextPendingItem(
+  remaining: PendingImageNeed[],
+  previousItems: PendingImageNeed[],
+  savedItem: PendingImageNeed
+): PendingImageNeed | null {
+  if (remaining.length === 0) return null;
+
+  if (savedItem.targetType === "social_scene") {
+    const currentScene = savedItem.sceneIndex ?? 0;
+    const nextSamePostScene = remaining.find(
+      (it) =>
+        it.targetType === "social_scene" &&
+        it.targetPostId === savedItem.targetPostId &&
+        (it.sceneIndex ?? 0) > currentScene
+    );
+    if (nextSamePostScene) return nextSamePostScene;
+
+    const anySamePostScene = remaining.find(
+      (it) => it.targetType === "social_scene" && it.targetPostId === savedItem.targetPostId
+    );
+    if (anySamePostScene) return anySamePostScene;
+  }
+
+  const oldIdx = previousItems.findIndex((it) => it.id === savedItem.id);
+  if (oldIdx >= 0 && oldIdx < remaining.length) {
+    return remaining[oldIdx];
+  }
+  return remaining[0];
+}
 
 export function GraphicStudioWorkspace({
   projectName,
@@ -21,6 +51,9 @@ export function GraphicStudioWorkspace({
   initialFocusId?: string;
 }) {
   const [items, setItems] = useState<PendingImageNeed[]>(initialItems);
+  const itemsRef = useRef<PendingImageNeed[]>(initialItems);
+  itemsRef.current = items;
+
   const [selectedItem, setSelectedItem] = useState<PendingImageNeed | null>(() => {
     if (initialFocusId) {
       const focused = initialItems.find((it) => it.id === initialFocusId);
@@ -37,24 +70,36 @@ export function GraphicStudioWorkspace({
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  function syncFocusUrl(nextItem: PendingImageNeed | null) {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (nextItem) {
+      url.searchParams.set("focus", nextItem.id);
+    } else {
+      url.searchParams.delete("focus");
+    }
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }
+
   async function handleExportFromWorkbench(exportedDataUrl: string) {
-    if (!selectedItem) return;
+    const currentItem = selectedItem;
+    if (!currentItem) return;
     setError(null);
     setNotice(null);
 
     try {
       const compressed = await compressDataUrlForAspect(
         exportedDataUrl,
-        selectedItem.aspectRatio
+        currentItem.aspectRatio
       );
 
       startTransition(async () => {
         const res =
-          selectedItem.targetType === "blog"
-            ? await updateBlogCoverImageAction(selectedItem.targetPostId, compressed)
+          currentItem.targetType === "blog"
+            ? await updateBlogCoverImageAction(currentItem.targetPostId, compressed)
             : await updateSceneImageAction(
-                selectedItem.targetPostId,
-                selectedItem.sceneIndex ?? 0,
+                currentItem.targetPostId,
+                currentItem.sceneIndex ?? 0,
                 compressed
               );
 
@@ -63,17 +108,24 @@ export function GraphicStudioWorkspace({
           return;
         }
 
-        const savedLabel = selectedItem.label;
-        const targetType = selectedItem.targetType;
-        const remaining = items.filter((it) => it.id !== selectedItem.id);
+        const prevItems = itemsRef.current;
+        const remaining = prevItems.filter((it) => it.id !== currentItem.id);
+        const nextItem = pickNextPendingItem(remaining, prevItems, currentItem);
+
+        itemsRef.current = remaining;
         setItems(remaining);
-        setSelectedItem(remaining[0] ?? null);
+        setSelectedItem(nextItem);
+        setStageImage(undefined);
+        syncFocusUrl(nextItem);
+
         setNotice({
-          text: `Imagem salva diretamente em ${
-            targetType === "blog" ? "Blog & CMS" : "Social Hub"
-          } (${savedLabel})!`,
-          destinationHref: targetType === "blog" ? "/blog" : "/social",
-          destinationLabel: targetType === "blog" ? "Ver no Blog" : "Ver no Social Hub",
+          text: nextItem
+            ? `Imagem salva (${currentItem.label})! Próximo item selecionado: ${nextItem.label}.`
+            : `Imagem salva diretamente em ${
+                currentItem.targetType === "blog" ? "Blog & CMS" : "Social Hub"
+              } (${currentItem.label})!`,
+          destinationHref: currentItem.targetType === "blog" ? "/blog" : "/social",
+          destinationLabel: currentItem.targetType === "blog" ? "Ver no Blog" : "Ver no Social Hub",
         });
       });
     } catch {
@@ -121,6 +173,7 @@ export function GraphicStudioWorkspace({
         selectedId={selectedItem?.id ?? null}
         onSelect={(item) => {
           setSelectedItem(item);
+          syncFocusUrl(item);
           setError(null);
         }}
       />
