@@ -4,8 +4,10 @@ import { useState, useTransition } from "react";
 import {
   Check,
   Download,
+  ExternalLink,
   Film,
   Link2,
+  Loader2,
   Pencil,
   Plus,
   Send,
@@ -18,6 +20,7 @@ import {
   deleteSocialPostAction,
   publishSocialPostNowAction,
   saveSocialPostAction,
+  triggerRenderVideoAction,
   updateSocialStatusAction,
 } from "@/app/actions/social";
 import { SceneImageEditor } from "@/components/social/scene-image-editor";
@@ -62,6 +65,8 @@ export function SocialManager({
   >("draft");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [renderingPostId, setRenderingPostId] = useState<string | null>(null);
+  const [publishingPostId, setPublishingPostId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const filtered = initialPosts.filter((p) => {
@@ -485,12 +490,64 @@ export function SocialManager({
                               Baixar MP4 (R2)
                             </a>
                           ) : (
-                            <span
-                              className="border border-zinc-800 px-2 py-1 text-[10px] text-zinc-400 select-all"
-                              title="Use este ID no workflow Render Video MP4 do GitHub Actions"
-                            >
-                              ID p/ Render: {post.id}
-                            </span>
+                            <>
+                              <button
+                                type="button"
+                                disabled={isPending || Boolean(renderingPostId)}
+                                onClick={() => {
+                                  setError(null);
+                                  setNotice(null);
+                                  setRenderingPostId(post.id);
+                                  startTransition(async () => {
+                                    try {
+                                      const res = await triggerRenderVideoAction(post.id);
+                                      if (!res.ok) {
+                                        setError(res.error);
+                                        return;
+                                      }
+                                      if (res.dispatched) {
+                                        setNotice(
+                                          `Renderização MP4 iniciada no GitHub Actions para "${post.title}". Aguarde ~1 min e recarregue esta página.`
+                                        );
+                                      } else {
+                                        try {
+                                          await navigator.clipboard.writeText(res.postId);
+                                        } catch {
+                                          // ignore clipboard failure
+                                        }
+                                        window.open(res.workflowUrl, "_blank", "noopener,noreferrer");
+                                        setNotice(
+                                          `ID ${res.postId} copiado! Cole no campo "social_post_id" e clique em Run workflow no GitHub Actions (dica: adicione GITHUB_WORKFLOW_TOKEN na Vercel para 1 clique direto).`
+                                        );
+                                      }
+                                    } finally {
+                                      setRenderingPostId(null);
+                                    }
+                                  });
+                                }}
+                                className="border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                title="Gerar arquivo .mp4 (cenas + áudio + legendas) e subir para o Cloudflare R2"
+                              >
+                                {renderingPostId === post.id ? (
+                                  <>
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                    Iniciando render...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Film className="h-3 w-3" />
+                                    Renderizar MP4
+                                    <ExternalLink className="h-2.5 w-2.5 opacity-70" />
+                                  </>
+                                )}
+                              </button>
+                              <span
+                                className="border border-zinc-800 px-2 py-1 text-[10px] text-zinc-400 select-all"
+                                title="ID do Video Kit"
+                              >
+                                ID: {post.id}
+                              </span>
+                            </>
                           )}
                         </div>
                       )}
@@ -515,42 +572,71 @@ export function SocialManager({
                         Editar
                       </button>
 
-                      {post.status !== "published" && (
-                        <>
-                          <button
-                            type="button"
-                            disabled={isPending}
-                            onClick={() => {
-                              setError(null);
-                              setNotice(null);
-                              startTransition(async () => {
-                                const res = await publishSocialPostNowAction(post.id);
-                                if (!res.ok) setError(res.error);
-                                else setNotice(`Post "${post.title}" enviado via Webhook!`);
-                              });
-                            }}
-                            className="border border-teal-500/30 bg-teal-600/20 px-2.5 py-1.5 text-xs font-medium text-teal-300 hover:bg-teal-600/30 inline-flex items-center gap-1 cursor-pointer"
-                            title="Disparar publicação automática via Webhook configurado"
-                          >
-                            <Send className="h-3.5 w-3.5" />
-                            Enviar Rede
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isPending}
-                            onClick={() =>
-                              startTransition(() => {
-                                void updateSocialStatusAction(post.id, "published");
-                              })
-                            }
-                            className="border border-emerald-500/30 bg-emerald-600/20 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-600/30 inline-flex items-center gap-1 cursor-pointer"
-                            title="Apenas marcar como publicado manualmente"
-                          >
-                            <Check className="h-3.5 w-3.5" />
-                            Marcar OK
-                          </button>
-                        </>
-                      )}
+                      {post.status !== "published" && (() => {
+                        const isVideoKit =
+                          Boolean(post.audioDataUrl) ||
+                          (Array.isArray(post.scenesJson) && post.scenesJson.length > 0);
+                        const missingMp4 = isVideoKit && !post.mediaUrl?.trim();
+                        const isPublishingThis = publishingPostId === post.id;
+
+                        return (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isPending || missingMp4 || Boolean(publishingPostId)}
+                              onClick={() => {
+                                setError(null);
+                                setNotice(null);
+                                setPublishingPostId(post.id);
+                                startTransition(async () => {
+                                  try {
+                                    const res = await publishSocialPostNowAction(post.id);
+                                    if (!res.ok) setError(res.error);
+                                    else setNotice(`Post "${post.title}" enviado via Webhook!`);
+                                  } finally {
+                                    setPublishingPostId(null);
+                                  }
+                                });
+                              }}
+                              className={`border px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1 transition-colors ${
+                                missingMp4
+                                  ? "border-zinc-800 bg-zinc-900 text-zinc-500 cursor-not-allowed"
+                                  : "border-teal-500/30 bg-teal-600/20 text-teal-300 hover:bg-teal-600/30 cursor-pointer disabled:opacity-50"
+                              }`}
+                              title={
+                                missingMp4
+                                  ? "Renderize o MP4 no botão acima antes de enviar para a rede"
+                                  : "Disparar publicação automática via Webhook configurado"
+                              }
+                            >
+                              {isPublishingThis ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Send className="h-3.5 w-3.5" />
+                              )}
+                              {isPublishingThis
+                                ? "Enviando..."
+                                : missingMp4
+                                  ? "Aguardando MP4"
+                                  : "Enviar Rede"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isPending}
+                              onClick={() =>
+                                startTransition(() => {
+                                  void updateSocialStatusAction(post.id, "published");
+                                })
+                              }
+                              className="border border-emerald-500/30 bg-emerald-600/20 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-600/30 inline-flex items-center gap-1 cursor-pointer"
+                              title="Apenas marcar como publicado manualmente"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              Marcar OK
+                            </button>
+                          </>
+                        );
+                      })()}
 
                       <button
                         type="button"

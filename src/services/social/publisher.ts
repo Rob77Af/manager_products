@@ -21,6 +21,17 @@ export async function publishSocialPost(postId: string): Promise<PublishResult> 
     return { ok: false, error: "Post social não encontrado." };
   }
 
+  const isVideoKit =
+    Boolean(post.audioDataUrl) ||
+    (Array.isArray(post.scenesJson) && post.scenesJson.length > 0);
+  if (isVideoKit && !post.mediaUrl.trim()) {
+    return {
+      ok: false,
+      error:
+        "Este Video Kit ainda não possui arquivo .mp4 renderizado no R2. Clique em Renderizar MP4 antes de enviar para a rede.",
+    };
+  }
+
   const [conn] = await db
     .select()
     .from(socialConnections)

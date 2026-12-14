@@ -397,3 +397,87 @@ export async function publishSocialPostNowAction(postId: string) {
   }
   return { ok: true as const, publishedUrl: result.publishedUrl };
 }
+
+const DEFAULT_RENDER_WORKFLOW_URL =
+  "https://github.com/Rob77Af/manager_products/actions/workflows/render-video.yml";
+
+export async function triggerRenderVideoAction(postId: string) {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+  const db = getDb();
+  const [post] = await db
+    .select()
+    .from(socialPosts)
+    .where(eq(socialPosts.id, postId))
+    .limit(1);
+
+  if (!post) {
+    return { ok: false as const, error: "Video Kit não encontrado." };
+  }
+  if (!post.audioDataUrl) {
+    return { ok: false as const, error: "Este post não possui áudio TTS para renderizar." };
+  }
+
+  const token = process.env.GITHUB_WORKFLOW_TOKEN?.trim();
+  const repo = process.env.GITHUB_WORKFLOW_REPO?.trim() || "Rob77Af/manager_products";
+  const ref = process.env.GITHUB_WORKFLOW_REF?.trim() || "master";
+  const workflowUrl = `https://github.com/${repo}/actions/workflows/render-video.yml`;
+
+  if (!token) {
+    return {
+      ok: true as const,
+      dispatched: false as const,
+      postId: post.id,
+      workflowUrl: DEFAULT_RENDER_WORKFLOW_URL,
+    };
+  }
+
+  try {
+    const res = await fetch(
+      `https://api.github.com/repos/${repo}/actions/workflows/render-video.yml/dispatches`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          ref,
+          inputs: { social_post_id: post.id },
+        }),
+      }
+    );
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      return {
+        ok: false as const,
+        error: `Falha ao disparar workflow no GitHub (${res.status}): ${errText.slice(0, 120)}`,
+      };
+    }
+
+    await db.insert(auditLogs).values({
+      projectId: post.projectId,
+      source: "admin",
+      action: "social_video_render_dispatched",
+      status: "ok",
+      payload: { postId: post.id, repo, ref },
+    });
+
+    revalidatePath("/social");
+    return {
+      ok: true as const,
+      dispatched: true as const,
+      postId: post.id,
+      workflowUrl,
+    };
+  } catch (err) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Erro de rede ao acionar GitHub Actions.",
+    };
+  }
+}
