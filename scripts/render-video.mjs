@@ -186,7 +186,7 @@ async function main() {
 
   console.log(`Rendered MP4 successfully: ${outMp4}`);
 
-  let finalMediaUrl = process.env.GITHUB_RUN_URL || "";
+  let finalMediaUrl = "";
 
   const r2AccountId = process.env.R2_ACCOUNT_ID?.trim();
   const r2AccessKeyId = process.env.R2_ACCESS_KEY_ID?.trim();
@@ -214,10 +214,15 @@ async function main() {
     );
     finalMediaUrl = `${r2PublicUrl}/${key}`;
     console.log(`Uploaded MP4 to Cloudflare R2: ${finalMediaUrl}`);
+  } else {
+    console.error(
+      "Missing Cloudflare R2 secrets (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, R2_PUBLIC_URL). Video rendered only as GitHub Artifact; mediaUrl not updated."
+    );
+    process.exitCode = 1;
   }
 
   if (finalMediaUrl) {
-    await fetch(`${BASE_URL}/api/v1/social/${encodeURIComponent(POST_ID)}`, {
+    const patchRes = await fetch(`${BASE_URL}/api/v1/social/${encodeURIComponent(POST_ID)}`, {
       method: "PATCH",
       headers: {
         Authorization: `Bearer ${CRON_SECRET}`,
@@ -225,6 +230,10 @@ async function main() {
       },
       body: JSON.stringify({ mediaUrl: finalMediaUrl }),
     });
+    if (!patchRes.ok) {
+      throw new Error(`Failed to update mediaUrl in Manager: HTTP ${patchRes.status}`);
+    }
+    console.log(`Saved R2 mediaUrl to Manager Products post ${POST_ID}`);
   }
 }
 

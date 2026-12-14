@@ -37,6 +37,15 @@ interface SocialManagerProps {
   initialTab?: "queue" | "connections";
 }
 
+function hasReadyMp4Url(mediaUrl?: string | null): boolean {
+  const trimmed = mediaUrl?.trim() ?? "";
+  if (!trimmed) return false;
+  if (trimmed.startsWith("https://github.com/") && trimmed.includes("/actions/runs/")) {
+    return false;
+  }
+  return true;
+}
+
 export function SocialManager({
   project,
   initialPosts,
@@ -479,7 +488,7 @@ export function SocialManager({
                               Legendas (.srt)
                             </a>
                           )}
-                          {post.mediaUrl ? (
+                          {hasReadyMp4Url(post.mediaUrl) ? (
                             <a
                               href={post.mediaUrl}
                               target="_blank"
@@ -576,7 +585,7 @@ export function SocialManager({
                         const isVideoKit =
                           Boolean(post.audioDataUrl) ||
                           (Array.isArray(post.scenesJson) && post.scenesJson.length > 0);
-                        const missingMp4 = isVideoKit && !post.mediaUrl?.trim();
+                        const missingMp4 = isVideoKit && !hasReadyMp4Url(post.mediaUrl);
                         const isPublishingThis = publishingPostId === post.id;
 
                         return (

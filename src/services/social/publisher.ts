@@ -24,11 +24,16 @@ export async function publishSocialPost(postId: string): Promise<PublishResult> 
   const isVideoKit =
     Boolean(post.audioDataUrl) ||
     (Array.isArray(post.scenesJson) && post.scenesJson.length > 0);
-  if (isVideoKit && !post.mediaUrl.trim()) {
+  const mediaUrlTrimmed = post.mediaUrl.trim();
+  const isGitHubRunHtml =
+    mediaUrlTrimmed.startsWith("https://github.com/") &&
+    mediaUrlTrimmed.includes("/actions/runs/");
+  if (isVideoKit && (!mediaUrlTrimmed || isGitHubRunHtml)) {
     return {
       ok: false,
-      error:
-        "Este Video Kit ainda não possui arquivo .mp4 renderizado no R2. Clique em Renderizar MP4 antes de enviar para a rede.",
+      error: isGitHubRunHtml
+        ? "O link salvo aponta para a página do GitHub Actions e não para um .mp4 no Cloudflare R2. Cadastre os 5 secrets R2_* no GitHub Actions e rode Renderizar MP4 novamente."
+        : "Este Video Kit ainda não possui arquivo .mp4 renderizado no R2. Clique em Renderizar MP4 antes de enviar para a rede.",
     };
   }
 
