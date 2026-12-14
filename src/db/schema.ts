@@ -252,6 +252,28 @@ export const roadmapTriage = pgTable(
   ]
 );
 
+export type SceneLayoutTemplate =
+  | "full"
+  | "split-left"
+  | "split-right"
+  | "lower-third"
+  | "headline-card";
+
+export interface ScriptSceneItem {
+  startSec: number;
+  endSec: number;
+  narration: string;
+  visualPrompt: string;
+  onScreenText: string;
+  imageDataUrl?: string;
+  sceneTitle?: string;
+  location?: string;
+  characters?: string;
+  shotType?: string;
+  layoutTemplate?: SceneLayoutTemplate;
+  layoutNotes?: string;
+}
+
 export const socialPosts = pgTable(
   "social_posts",
   {
@@ -271,16 +293,7 @@ export const socialPosts = pgTable(
     mediaUrl: text("media_url").notNull().default(""),
     publishedUrl: text("published_url").notNull().default(""),
     scenesJson: jsonb("scenes_json")
-      .$type<
-        Array<{
-          startSec: number;
-          endSec: number;
-          narration: string;
-          visualPrompt: string;
-          onScreenText: string;
-          imageDataUrl?: string;
-        }>
-      >()
+      .$type<ScriptSceneItem[]>()
       .notNull()
       .default([]),
     subtitlesSrt: text("subtitles_srt").notNull().default(""),

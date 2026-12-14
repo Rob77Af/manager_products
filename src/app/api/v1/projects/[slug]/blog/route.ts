@@ -3,6 +3,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { auditLogs, blogPosts, projects } from "@/db/schema";
 import { authenticateApiRequest } from "@/lib/api-auth";
+import { getDailyLayoutConfig } from "@/lib/daily-layout";
 
 const VALID_STATUSES = ["pending_review", "draft", "published", "archived"] as const;
 type BlogStatus = (typeof VALID_STATUSES)[number];
@@ -86,6 +87,7 @@ export async function GET(
   return NextResponse.json({
     project: project.slug,
     total: rows.length,
+    daily_layout: getDailyLayoutConfig(project.metadata),
     posts: rows.map(serializePost),
   });
 }

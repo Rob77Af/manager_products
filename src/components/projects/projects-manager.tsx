@@ -7,8 +7,10 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  Clapperboard,
   FolderKanban,
   Plus,
+  Server,
   Trash2,
   X,
 } from "lucide-react";
@@ -18,14 +20,21 @@ import {
   deleteProjectAction,
   pingProjectAction,
   updateProjectModulesAction,
+  updateProjectTypeAction,
 } from "@/app/actions/admin";
 import { setActiveProjectAction } from "@/app/actions/project-context";
 import {
   ALL_MODULE_IDS,
+  DEFAULT_CONTENT_MODULES,
   PROJECT_MODULES,
   getEnabledModules,
+  getProjectType,
+  normalizeHealthUrl,
   type ProjectModuleId,
+  type ProjectType,
 } from "@/lib/project-modules";
+import { getProjectQuickLinks } from "@/lib/project-links";
+import { ProjectQuickLinks } from "@/components/projects/project-quick-links";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -45,10 +54,36 @@ export function ProjectsManager({
 
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
+  const [projectType, setProjectType] = useState<ProjectType>("app");
   const [baseUrl, setBaseUrl] = useState("");
   const [healthEndpoint, setHealthEndpoint] = useState("/api/health");
   const [description, setDescription] = useState("");
   const [selectedModules, setSelectedModules] = useState<ProjectModuleId[]>(ALL_MODULE_IDS);
+
+  function handleSelectNewProjectType(nextType: ProjectType) {
+    setProjectType(nextType);
+    if (nextType === "content") {
+      setSelectedModules(DEFAULT_CONTENT_MODULES);
+      if (healthEndpoint === "/api/health") setHealthEndpoint("");
+    } else {
+      setSelectedModules(ALL_MODULE_IDS);
+      if (!healthEndpoint) setHealthEndpoint("/api/health");
+    }
+  }
+
+  function handleToggleProjectType(project: Project) {
+    const current = getProjectType(project.metadata);
+    const next: ProjectType = current === "content" ? "app" : "content";
+    setError(null);
+    startTransition(async () => {
+      const res = await updateProjectTypeAction(project.id, next);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      router.refresh();
+    });
+  }
 
   function toggleNewProjectModule(moduleId: ProjectModuleId) {
     setSelectedModules((prev) =>
@@ -93,6 +128,7 @@ export function ProjectsManager({
       const res = await createProjectAction({
         name,
         slug,
+        projectType,
         baseUrl,
         healthEndpoint,
         description,
@@ -104,6 +140,7 @@ export function ProjectsManager({
       }
       setName("");
       setSlug("");
+      setProjectType("app");
       setBaseUrl("");
       setHealthEndpoint("/api/health");
       setDescription("");
@@ -173,15 +210,46 @@ export function ProjectsManager({
               <Plus className="h-4 w-4 text-indigo-400" />
               Cadastrar Novo Projeto
             </h2>
-            {initialProjects.length > 0 && (
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs text-zinc-400">Tipo de Projeto</label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setShowCreateForm(false)}
-                className="text-xs text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                onClick={() => handleSelectNewProjectType("app")}
+                className={`flex items-center gap-2.5 border px-3 py-2 text-left transition-colors cursor-pointer ${
+                  projectType === "app"
+                    ? "border-indigo-500/60 bg-indigo-600/15 text-indigo-100"
+                    : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
+                }`}
               >
-                Cancelar
+                <Server className="h-4 w-4 shrink-0 text-indigo-400" />
+                <div>
+                  <p className="text-xs font-semibold">App / Produto Web</p>
+                  <p className="text-[11px] text-zinc-400">
+                    Possui URL, API Key e monitoramento de Health Check.
+                  </p>
+                </div>
               </button>
-            )}
+              <button
+                type="button"
+                onClick={() => handleSelectNewProjectType("content")}
+                className={`flex items-center gap-2.5 border px-3 py-2 text-left transition-colors cursor-pointer ${
+                  projectType === "content"
+                    ? "border-amber-500/60 bg-amber-500/15 text-amber-100"
+                    : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                <Clapperboard className="h-4 w-4 shrink-0 text-amber-400" />
+                <div>
+                  <p className="text-xs font-semibold">Conteúdo / Websérie / Editorial</p>
+                  <p className="text-[11px] text-zinc-400">
+                    Focado em roteiros, cenas, artes e redes. URL opcional.
+                  </p>
+                </div>
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -191,7 +259,7 @@ export function ProjectsManager({
                 required
                 value={name}
                 onChange={(e) => handleNameChange(e.target.value)}
-                placeholder="Ex: Projeto Alpha"
+                placeholder={projectType === "content" ? "Ex: TS1 Websérie" : "Ex: Projeto Alpha"}
                 className="w-full border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
               />
             </div>
@@ -203,30 +271,38 @@ export function ProjectsManager({
                 required
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
-                placeholder="projeto-alpha"
+                placeholder={projectType === "content" ? "ts1-webserie" : "projeto-alpha"}
                 className="w-full border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm font-mono text-zinc-100"
               />
             </div>
             <div>
-              <label className="block text-xs text-zinc-400 mb-1">URL Base</label>
+              <label className="block text-xs text-zinc-400 mb-1">
+                {projectType === "content" ? "URL de Referência (opcional)" : "URL Base"}
+              </label>
               <input
-                required
+                required={projectType === "app"}
                 type="url"
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
-                placeholder="https://projeto-alpha.vercel.app"
+                placeholder={
+                  projectType === "content"
+                    ? "Opcional (ex: https://thestrategist.one)"
+                    : "https://projeto-alpha.vercel.app"
+                }
                 className="w-full border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
               />
             </div>
             <div>
               <label className="block text-xs text-zinc-400 mb-1">
-                Endpoint de Health Check
+                {projectType === "content"
+                  ? "Endpoint de Health Check (opcional)"
+                  : "Endpoint de Health Check"}
               </label>
               <input
-                required
+                required={projectType === "app"}
                 value={healthEndpoint}
                 onChange={(e) => setHealthEndpoint(e.target.value)}
-                placeholder="/api/health"
+                placeholder={projectType === "content" ? "(não necessário)" : "/api/health"}
                 className="w-full border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm font-mono text-zinc-100"
               />
             </div>
@@ -307,6 +383,8 @@ export function ProjectsManager({
           <div className="space-y-3">
             {initialProjects.map((project) => {
               const projectModules = getEnabledModules(project.metadata);
+              const currentType = getProjectType(project.metadata);
+              const healthUrl = normalizeHealthUrl(project.baseUrl, project.healthEndpoint);
               const isActive = project.id === activeProjectId;
               return (
                 <div
@@ -326,17 +404,43 @@ export function ProjectsManager({
                         <span className="text-xs font-mono text-zinc-400 bg-zinc-800 px-2 py-0.5">
                           {project.slug}
                         </span>
-                        <StatusBadge status={project.status} />
-                        {project.lastLatencyMs !== null && (
+                        <button
+                          type="button"
+                          disabled={isPending}
+                          onClick={() => handleToggleProjectType(project)}
+                          title="Clique para alternar entre App/Produto e Conteúdo/Série"
+                          className={`inline-flex items-center gap-1 border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider cursor-pointer transition-colors ${
+                            currentType === "content"
+                              ? "border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25"
+                              : "border-zinc-700 bg-zinc-800/80 text-zinc-300 hover:bg-zinc-700"
+                          }`}
+                        >
+                          {currentType === "content" ? (
+                            <>
+                              <Clapperboard className="h-3 w-3" />
+                              Conteúdo
+                            </>
+                          ) : (
+                            <>
+                              <Server className="h-3 w-3" />
+                              App
+                            </>
+                          )}
+                        </button>
+                        {healthUrl && <StatusBadge status={project.status} />}
+                        {healthUrl && project.lastLatencyMs !== null && (
                           <span className="text-[11px] text-zinc-500">
                             {project.lastLatencyMs}ms
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-zinc-400 truncate">
-                        {project.baseUrl}
-                        <span className="text-zinc-500">{project.healthEndpoint}</span>
-                      </p>
+                      {healthUrl ? (
+                        <p className="text-xs text-zinc-400 truncate">{healthUrl}</p>
+                      ) : (
+                        <p className="text-xs text-zinc-500">
+                          Projeto criativo/editorial sem monitoramento de servidor
+                        </p>
+                      )}
                       {project.description && (
                         <p className="text-xs text-zinc-400">{project.description}</p>
                       )}
@@ -365,15 +469,17 @@ export function ProjectsManager({
                           <ArrowRight className="h-3.5 w-3.5" />
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => handlePing(project.id)}
-                        disabled={isPending}
-                        className="flex items-center gap-1.5 border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 cursor-pointer"
-                      >
-                        <Activity className="h-3.5 w-3.5 text-indigo-400" />
-                        {pingingId === project.id ? "Testando..." : "Testar Conexão"}
-                      </button>
+                      {healthUrl && (
+                        <button
+                          type="button"
+                          onClick={() => handlePing(project.id)}
+                          disabled={isPending}
+                          className="flex items-center gap-1.5 border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 cursor-pointer"
+                        >
+                          <Activity className="h-3.5 w-3.5 text-indigo-400" />
+                          {pingingId === project.id ? "Testando..." : "Testar Conexão"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleDelete(project.id)}
@@ -411,6 +517,13 @@ export function ProjectsManager({
                       );
                     })}
                   </div>
+
+                  <ProjectQuickLinks
+                    projectId={project.id}
+                    projectName={project.name}
+                    initialLinks={getProjectQuickLinks(project)}
+                    compact
+                  />
                 </div>
               );
             })}

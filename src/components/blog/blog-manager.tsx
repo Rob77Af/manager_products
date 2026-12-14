@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Check,
@@ -10,6 +11,7 @@ import {
   Film,
   Image as ImageIcon,
   Loader2,
+  Newspaper,
   Pencil,
   Plus,
   Search,
@@ -39,6 +41,7 @@ interface BlogManagerProps {
   reportCountByPostId?: Record<string, number>;
   studioEnabled?: boolean;
   socialEnabled?: boolean;
+  dailyLayoutEnabled?: boolean;
 }
 
 type BlogFilterTab =
@@ -55,7 +58,9 @@ export function BlogManager({
   reportCountByPostId = {},
   studioEnabled = true,
   socialEnabled = true,
+  dailyLayoutEnabled = true,
 }: BlogManagerProps) {
+  const router = useRouter();
   const [filterTab, setFilterTab] = useState<BlogFilterTab>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -75,6 +80,8 @@ export function BlogManager({
   >("draft");
   const [error, setError] = useState<string | null>(null);
   const [automationTopic, setAutomationTopic] = useState("");
+  const [lastClippingPost, setLastClippingPost] = useState<BlogPost | null>(null);
+  const [discardingId, setDiscardingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; showSocialLink?: boolean } | null>(null);
   const [activeAction, setActiveAction] = useState<{
     postId: string;
@@ -185,7 +192,34 @@ export function BlogManager({
         return;
       }
       setAutomationTopic("");
+      setLastClippingPost(res.post);
       setNotice({ text: res.summary });
+      router.refresh();
+    });
+  }
+
+  function handleDiscardPost(post: BlogPost) {
+    setError(null);
+    setNotice(null);
+    setDiscardingId(post.id);
+    startTransition(async () => {
+      try {
+        const res = await deleteBlogPostAction(post.id);
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+        if (lastClippingPost?.id === post.id) {
+          setLastClippingPost(null);
+        }
+        if (editingId === post.id) {
+          resetForm(true);
+        }
+        setNotice({ text: `Reportagem sugerida "${post.title}" descartada.` });
+        router.refresh();
+      } finally {
+        setDiscardingId(null);
+      }
     });
   }
 
@@ -206,6 +240,15 @@ export function BlogManager({
         projectBadge={{ name: project.name, slug: project.slug, status: project.status }}
         actions={
           <>
+            {dailyLayoutEnabled && (
+              <Link
+                href="/daily-layout"
+                className="inline-flex items-center gap-2 border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/20 transition-colors"
+              >
+                <Newspaper className="h-3.5 w-3.5" />
+                Diagramar Jornal
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => setShowAutomation((v) => !v)}
@@ -276,6 +319,64 @@ export function BlogManager({
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           )}
+        </div>
+      )}
+
+      {lastClippingPost && (
+        <div className="border border-amber-500/40 bg-amber-500/10 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-300 bg-amber-500/20 border border-amber-500/40 px-2 py-0.5">
+                Sugestão de Clipping Gerada
+              </span>
+              {lastClippingPost.sourceClipping && (
+                <span className="text-[11px] text-zinc-400">{lastClippingPost.sourceClipping}</span>
+              )}
+            </div>
+            <p className="text-sm font-semibold text-zinc-100 truncate">{lastClippingPost.title}</p>
+            {lastClippingPost.deck && (
+              <p className="text-xs text-zinc-400 line-clamp-1">{lastClippingPost.deck}</p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => loadPost(lastClippingPost, "preview")}
+              className="border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              Ler
+            </button>
+            <button
+              type="button"
+              onClick={() => loadPost(lastClippingPost, "edit")}
+              className="border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Editar
+            </button>
+            <button
+              type="button"
+              onClick={() => setLastClippingPost(null)}
+              className="border border-emerald-500/40 bg-emerald-600/20 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-600/30 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Check className="h-3.5 w-3.5" />
+              Manter
+            </button>
+            <button
+              type="button"
+              disabled={isPending || Boolean(activeAction)}
+              onClick={() => handleDiscardPost(lastClippingPost)}
+              className="border border-red-500/40 bg-red-500/15 px-3 py-1.5 text-xs font-semibold text-red-300 hover:bg-red-500/25 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              {discardingId === lastClippingPost.id ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5" />
+              )}
+              {discardingId === lastClippingPost.id ? "Descartando..." : "Descartar Sugestão"}
+            </button>
+          </div>
         </div>
       )}
 
@@ -774,6 +875,23 @@ export function BlogManager({
                       </>
                     )}
 
+                    {post.status === "pending_review" && (
+                      <button
+                        type="button"
+                        disabled={isPending || Boolean(activeAction)}
+                        onClick={() => handleDiscardPost(post)}
+                        className="border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-xs font-medium text-red-300 hover:bg-red-500/20 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        title="Descartar reportagem sugerida"
+                      >
+                        {discardingId === post.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-3.5 w-3.5" />
+                        )}
+                        {discardingId === post.id ? "Descartando..." : "Descartar"}
+                      </button>
+                    )}
+
                     {post.status !== "published" && (
                       <button
                         type="button"
@@ -804,11 +922,7 @@ export function BlogManager({
                     <button
                       type="button"
                       disabled={isPending || Boolean(activeAction)}
-                      onClick={() =>
-                        startTransition(() => {
-                          void deleteBlogPostAction(post.id);
-                        })
-                      }
+                      onClick={() => handleDiscardPost(post)}
                       className="border border-transparent p-1.5 text-zinc-500 hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-400 cursor-pointer"
                       title="Excluir matéria"
                     >

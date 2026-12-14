@@ -52,6 +52,7 @@ export default async function GraphicStudioPage({
       }
       const blogEnabled = isModuleEnabled(activeProject.metadata, "blog");
       const socialEnabled = isModuleEnabled(activeProject.metadata, "social");
+      const scriptsEnabled = isModuleEnabled(activeProject.metadata, "scripts");
       const db = getDb();
       const [posts, socials] = await Promise.all([
         blogEnabled
@@ -62,7 +63,7 @@ export default async function GraphicStudioPage({
               .orderBy(desc(blogPosts.createdAt))
               .limit(12)
           : Promise.resolve([]),
-        socialEnabled
+        socialEnabled || scriptsEnabled
           ? db
               .select()
               .from(socialPosts)

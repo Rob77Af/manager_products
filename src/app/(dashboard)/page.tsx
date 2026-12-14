@@ -4,11 +4,13 @@ import {
   Activity,
   ArrowRight,
   CalendarDays,
+  Clapperboard,
   FileText,
   FolderKanban,
   Image as ImageIcon,
   KeyRound,
   ListTodo,
+  Newspaper,
   ScrollText,
   Send,
   Share2,
@@ -24,7 +26,10 @@ import {
   workAgendaEntries,
 } from "@/db/schema";
 import { getActiveProjectContext } from "@/lib/active-project";
-import { getEnabledModules } from "@/lib/project-modules";
+import { getProjectQuickLinks } from "@/lib/project-links";
+import { getDailyLayoutConfig } from "@/lib/daily-layout";
+import { getEnabledModules, getProjectType } from "@/lib/project-modules";
+import { ProjectQuickLinks } from "@/components/projects/project-quick-links";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -103,11 +108,20 @@ export default async function OverviewPage() {
   ]);
 
   const enabledModules = getEnabledModules(activeProject.metadata);
+  const projectType = getProjectType(activeProject.metadata);
   const blogEnabled = enabledModules.includes("blog");
+  const dailyLayoutEnabled = enabledModules.includes("daily-layout");
+  const scriptsEnabled = enabledModules.includes("scripts");
   const studioEnabled = enabledModules.includes("graphic-studio");
   const socialEnabled = enabledModules.includes("social");
   const roadmapEnabled = enabledModules.includes("roadmap");
   const agendaEnabled = enabledModules.includes("agenda");
+
+  const dailyConfig = getDailyLayoutConfig(activeProject.metadata);
+  const assignedDailySlots = Object.values(dailyConfig.slots).filter(Boolean).length;
+  const scriptCount = projectSocials.filter(
+    (s) => Boolean(s.scriptMd?.trim()) || (Array.isArray(s.scenesJson) && s.scenesJson.length > 0)
+  ).length;
 
   const openTasks = projectTasks.filter((t) => t.status !== "done").length;
   const pendingBlogs = projectBlogs.filter((b) => b.status === "pending_review").length;
@@ -116,12 +130,13 @@ export default async function OverviewPage() {
   const pendingCovers = blogEnabled
     ? projectBlogs.filter((b) => !b.coverImageUrl).length
     : 0;
-  const pendingSceneImages = socialEnabled
-    ? projectSocials.reduce((acc, post) => {
-        if (!Array.isArray(post.scenesJson)) return acc;
-        return acc + post.scenesJson.filter((scene) => !scene.imageDataUrl).length;
-      }, 0)
-    : 0;
+  const pendingSceneImages =
+    socialEnabled || scriptsEnabled
+      ? projectSocials.reduce((acc, post) => {
+          if (!Array.isArray(post.scenesJson)) return acc;
+          return acc + post.scenesJson.filter((scene) => !scene.imageDataUrl).length;
+        }, 0)
+      : 0;
   const totalPendingImages = pendingCovers + pendingSceneImages;
 
   const draftOrScheduledSocials = projectSocials.filter(
@@ -132,15 +147,24 @@ export default async function OverviewPage() {
     (c) => c.isActive && Boolean(c.webhookUrl?.trim())
   ).length;
 
-  const showContentPipeline = blogEnabled || studioEnabled || socialEnabled;
+  const showContentPipeline =
+    blogEnabled || dailyLayoutEnabled || scriptsEnabled || studioEnabled || socialEnabled;
 
   return (
     <div className="space-y-8">
       <PageHeader
         title={activeProject.name}
-        description={`${activeProject.baseUrl} · Latência: ${
-          activeProject.lastLatencyMs !== null ? `${activeProject.lastLatencyMs}ms` : "—"
-        }`}
+        description={
+          activeProject.baseUrl?.trim()
+            ? `${activeProject.baseUrl} · Latência: ${
+                activeProject.lastLatencyMs !== null
+                  ? `${activeProject.lastLatencyMs}ms`
+                  : "—"
+              }`
+            : projectType === "content"
+              ? "Projeto de Conteúdo / Editorial"
+              : "Sem URL configurada"
+        }
         projectBadge={{
           name: activeProject.name,
           slug: activeProject.slug,
@@ -154,6 +178,12 @@ export default async function OverviewPage() {
             Trocar / Gerenciar Projetos
           </Link>
         }
+      />
+
+      <ProjectQuickLinks
+        projectId={activeProject.id}
+        projectName={activeProject.name}
+        initialLinks={getProjectQuickLinks(activeProject)}
       />
 
       {showContentPipeline && (
@@ -191,6 +221,58 @@ export default async function OverviewPage() {
                 </div>
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-300">
                   Abrir matérias
+                  <ArrowRight className="h-3 w-3" />
+                </span>
+              </Link>
+            )}
+
+            {dailyLayoutEnabled && (
+              <Link
+                href="/daily-layout"
+                className="group border border-zinc-800 bg-zinc-900/50 p-4 hover:border-amber-500/50 transition-colors flex flex-col justify-between gap-3"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-400">
+                    Capa · Strategic Daily
+                  </span>
+                  <Newspaper className="h-4 w-4 text-amber-400" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-zinc-100 group-hover:text-amber-300">
+                    Diagramação Daily
+                  </p>
+                  <p className="text-xs text-zinc-400 mt-1">
+                    {assignedDailySlots}/7 posições definidas na capa
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-300">
+                  Diagramar edição
+                  <ArrowRight className="h-3 w-3" />
+                </span>
+              </Link>
+            )}
+
+            {scriptsEnabled && (
+              <Link
+                href="/scripts"
+                className="group border border-zinc-800 bg-zinc-900/50 p-4 hover:border-sky-500/50 transition-colors flex flex-col justify-between gap-3"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-sky-400">
+                    Criação · Storyboard
+                  </span>
+                  <Clapperboard className="h-4 w-4 text-sky-400" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-zinc-100 group-hover:text-sky-300">
+                    Roteiros &amp; Cenas
+                  </p>
+                  <p className="text-xs text-zinc-400 mt-1">
+                    {scriptCount} roteiros / escaletas no projeto
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-300">
+                  Abrir estúdio de roteiro
                   <ArrowRight className="h-3 w-3" />
                 </span>
               </Link>

@@ -1,5 +1,6 @@
 import { Sidebar } from "@/components/layout/sidebar";
 import { getActiveProjectContext } from "@/lib/active-project";
+import { getProjectQuickLinks } from "@/lib/project-links";
 import { getEnabledModules } from "@/lib/project-modules";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,8 @@ export default async function DashboardLayout({
     name: p.name,
     slug: p.slug,
     status: p.status,
+    baseUrl: p.baseUrl,
+    quickLinks: getProjectQuickLinks(p),
     enabledModules: getEnabledModules(p.metadata),
   }));
 

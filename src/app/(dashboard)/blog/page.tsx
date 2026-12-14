@@ -59,6 +59,7 @@ export default async function BlogPage() {
       reportCountByPostId={reportCountByPostId}
       studioEnabled={isModuleEnabled(activeProject.metadata, "graphic-studio")}
       socialEnabled={isModuleEnabled(activeProject.metadata, "social")}
+      dailyLayoutEnabled={isModuleEnabled(activeProject.metadata, "daily-layout")}
     />
   );
 }
