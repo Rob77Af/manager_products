@@ -23,7 +23,7 @@ export const TS1_REPORTERS: Record<"male" | "female", ReporterProfile> = {
     role: "Âncora de Pitwall · TS1",
     voiceName: "Charon",
     stylePrompt:
-      "Narre em Português do Brasil com voz masculina firme, analítica e jornalística de broadcast de Fórmula 1",
+      "Portuguese (Brazil), authoritative and analytical male Formula 1 broadcast anchor tone, steady journalistic pacing",
   },
   female: {
     id: "female",
@@ -31,7 +31,7 @@ export const TS1_REPORTERS: Record<"male" | "female", ReporterProfile> = {
     role: "Correspondente de Paddock · TS1",
     voiceName: "Aoede",
     stylePrompt:
-      "Narre em Português do Brasil com voz feminina clara, ágil e jornalística de correspondente de Fórmula 1",
+      "Portuguese (Brazil), crisp and agile female Formula 1 paddock correspondent tone, energetic broadcast pacing",
   },
 };
 
@@ -95,11 +95,85 @@ function pcmBase64ToWavDataUrl(pcmBase64: string, sampleRate = 24000): string {
   return `data:audio/wav;base64,${wavBuffer.toString("base64")}`;
 }
 
+function encodeInlineAudio(base64Data: string, mimeType?: string): string {
+  const mime = (mimeType || "audio/wav").toLowerCase();
+  if (mime.includes("pcm") || mime.includes("l16")) {
+    return pcmBase64ToWavDataUrl(base64Data, 24000);
+  }
+  return `data:${mimeType || "audio/wav"};base64,${base64Data}`;
+}
+
 async function synthesizeNarrationTts(
   narrationText: string,
   apiKey: string,
   reporter: ReporterProfile
 ): Promise<string> {
+  // Interactions API v1beta separa o estilo em speech_metadata.style para que o modelo
+  // nunca leia instruções de voz em voz alta — apenas a narração literal em `text`.
+  try {
+    const interactionsRes = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/interactions",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          model: "gemini-3.8-flash-tts",
+          input: [
+            {
+              type: "user_input",
+              content: [
+                {
+                  type: "text",
+                  text: narrationText,
+                  annotations: [
+                    {
+                      type: "speech_metadata",
+                      style: reporter.stylePrompt,
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+          response_format: {
+            type: "audio",
+          },
+          generation_config: {
+            speech_config: [{ voice: reporter.voiceName }],
+          },
+        }),
+      }
+    );
+
+    if (interactionsRes.ok) {
+      const data = (await interactionsRes.json()) as {
+        output_audio?: { data?: string; mime_type?: string };
+        steps?: Array<{
+          type?: string;
+          content?: Array<{ type?: string; data?: string; mime_type?: string }>;
+        }>;
+        outputs?: Array<{ type?: string; data?: string; mime_type?: string }>;
+      };
+
+      const stepAudio = data.steps
+        ?.filter((s) => s.type === "model_output")
+        .flatMap((s) => s.content ?? [])
+        .find((c) => c.type === "audio" && c.data);
+      const outputAudio = data.outputs?.find((o) => o.type === "audio" && o.data);
+      const picked = stepAudio ?? outputAudio ?? data.output_audio;
+
+      if (picked?.data) {
+        return encodeInlineAudio(picked.data, picked.mime_type);
+      }
+    }
+  } catch {
+    // Continua para fallback abaixo
+  }
+
+  // Fallback para generateContent clássico passando SOMENTE narrationText (zero direções no texto)
   try {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -109,11 +183,7 @@ async function synthesizeNarrationTts(
         body: JSON.stringify({
           contents: [
             {
-              parts: [
-                {
-                  text: `${reporter.stylePrompt}:\n\n${narrationText}`,
-                },
-              ],
+              parts: [{ text: narrationText }],
             },
           ],
           generationConfig: {
@@ -142,11 +212,7 @@ async function synthesizeNarrationTts(
     const inline = data.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
     if (!inline?.data) return "";
 
-    const mime = (inline.mimeType || "").toLowerCase();
-    if (mime.includes("pcm") || mime.includes("l16")) {
-      return pcmBase64ToWavDataUrl(inline.data, 24000);
-    }
-    return `data:${inline.mimeType || "audio/wav"};base64,${inline.data}`;
+    return encodeInlineAudio(inline.data, inline.mimeType);
   } catch {
     return "";
   }
@@ -198,7 +264,8 @@ export async function generateVideoKitFromBlog(input: {
       const prompt = [
         "Você é um roteirista de vídeos curtos verticais (9:16, 30 a 45 segundos) de Fórmula 1 para TikTok, YouTube Shorts e Reels.",
         "REGRAS OBRIGATÓRIAS:",
-        "- Escreva em Português do Brasil direto, dinâmico e sem emojis.",
+        "- Escreva em Português do Brasil direto, dinâmico, exclusivo para o público e sem emojis.",
+        "- Na Cena 1, comece imediatamente com um gancho forte da notícia para prender a atenção do público; NUNCA inclua instruções de voz ou narração (como 'narre em português') dentro do texto falado.",
         "- Formate QUALQUER nome de pessoa no padrão MAIÚSCULO INICIAL.SOBRENOME (ex.: A.NEWEY, M.VERSTAPPEN, L.HAMILTON, J.WHEATLEY).",
         `- O vídeo será apresentado pelo repórter oficial ${reporter.name} (${reporter.role}). Inclua uma assinatura curta natural no fechamento.`,
         "- Crie entre 4 e 5 cenas sequenciais somando entre 30 e 45 segundos.",
