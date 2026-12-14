@@ -9,6 +9,7 @@ import {
   FileText,
   Film,
   Image as ImageIcon,
+  Loader2,
   Pencil,
   Plus,
   Search,
@@ -75,6 +76,11 @@ export function BlogManager({
   const [error, setError] = useState<string | null>(null);
   const [automationTopic, setAutomationTopic] = useState("");
   const [notice, setNotice] = useState<{ text: string; showSocialLink?: boolean } | null>(null);
+  const [activeAction, setActiveAction] = useState<{
+    postId: string;
+    type: "video" | "social" | "publish" | "delete";
+    title?: string;
+  } | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const counts = {
@@ -241,6 +247,21 @@ export function BlogManager({
         <p className="text-sm text-red-300 bg-red-500/10 border border-red-500/30 px-4 py-2.5">
           {error}
         </p>
+      )}
+
+      {activeAction && (activeAction.type === "video" || activeAction.type === "social") && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-2.5 border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200"
+        >
+          <Loader2 className="h-4 w-4 animate-spin text-amber-400 shrink-0" />
+          <span>
+            {activeAction.type === "video"
+              ? `Em andamento: gerando Video Kit 9:16 (roteiro + narração TTS + legendas) para "${activeAction.title ?? "matéria"}"...`
+              : `Em andamento: gerando Social Pack (TikTok, Instagram e X) para "${activeAction.title ?? "matéria"}"...`}
+          </span>
+        </div>
       )}
 
       {notice && (
@@ -654,68 +675,135 @@ export function BlogManager({
 
                     {socialEnabled && (
                       <>
-                        <button
-                          type="button"
-                          disabled={isPending}
-                          onClick={() =>
-                            startTransition(async () => {
-                              setError(null);
-                              const res = await generateVideoKitFromBlogAction(post.id);
-                              if (!res.ok) {
-                                setError(res.error);
-                              } else {
-                                setNotice({ text: res.summary, showSocialLink: true });
-                              }
-                            })
-                          }
-                          className="border border-amber-500/30 bg-amber-500/15 px-2.5 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/25 inline-flex items-center gap-1 cursor-pointer"
-                          title="Gerar Video Kit 9:16 (roteiro cena-a-cena + áudio TTS + legendas SRT)"
-                        >
-                          <Film className="h-3.5 w-3.5" />
-                          Gerar Vídeo
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isPending}
-                          onClick={() =>
-                            startTransition(async () => {
-                              setError(null);
-                              const res = await generateSocialPackFromBlogAction(post.id);
-                              if (!res.ok) {
-                                setError(res.error);
-                              } else {
-                                setNotice({ text: res.summary, showSocialLink: true });
-                              }
-                            })
-                          }
-                          className="border border-indigo-500/30 bg-indigo-500/15 px-2.5 py-1.5 text-xs font-medium text-indigo-300 hover:bg-indigo-500/25 inline-flex items-center gap-1 cursor-pointer"
-                          title="Gerar roteiro TikTok/Shorts, Instagram e X"
-                        >
-                          <Share2 className="h-3.5 w-3.5" />
-                          Social Pack
-                        </button>
+                        {(() => {
+                          const isGeneratingVideo =
+                            activeAction?.postId === post.id && activeAction.type === "video";
+                          const isGeneratingSocial =
+                            activeAction?.postId === post.id && activeAction.type === "social";
+                          return (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isPending || Boolean(activeAction)}
+                                onClick={() => {
+                                  setError(null);
+                                  setNotice(null);
+                                  setActiveAction({
+                                    postId: post.id,
+                                    type: "video",
+                                    title: post.title,
+                                  });
+                                  startTransition(async () => {
+                                    try {
+                                      const res = await generateVideoKitFromBlogAction(post.id);
+                                      if (!res.ok) {
+                                        setError(res.error);
+                                      } else {
+                                        setNotice({ text: res.summary, showSocialLink: true });
+                                      }
+                                    } finally {
+                                      setActiveAction(null);
+                                    }
+                                  });
+                                }}
+                                className={`border px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed ${
+                                  isGeneratingVideo
+                                    ? "border-amber-400 bg-amber-500/25 text-amber-200"
+                                    : "border-amber-500/30 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 disabled:opacity-50"
+                                }`}
+                                title="Gerar Video Kit 9:16 (roteiro cena-a-cena + áudio TTS + legendas SRT)"
+                              >
+                                {isGeneratingVideo ? (
+                                  <>
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    Gerando vídeo...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Film className="h-3.5 w-3.5" />
+                                    Gerar Vídeo
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isPending || Boolean(activeAction)}
+                                onClick={() => {
+                                  setError(null);
+                                  setNotice(null);
+                                  setActiveAction({
+                                    postId: post.id,
+                                    type: "social",
+                                    title: post.title,
+                                  });
+                                  startTransition(async () => {
+                                    try {
+                                      const res = await generateSocialPackFromBlogAction(post.id);
+                                      if (!res.ok) {
+                                        setError(res.error);
+                                      } else {
+                                        setNotice({ text: res.summary, showSocialLink: true });
+                                      }
+                                    } finally {
+                                      setActiveAction(null);
+                                    }
+                                  });
+                                }}
+                                className={`border px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed ${
+                                  isGeneratingSocial
+                                    ? "border-indigo-400 bg-indigo-500/25 text-indigo-200"
+                                    : "border-indigo-500/30 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25 disabled:opacity-50"
+                                }`}
+                                title="Gerar roteiro TikTok/Shorts, Instagram e X"
+                              >
+                                {isGeneratingSocial ? (
+                                  <>
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    Gerando pack...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Share2 className="h-3.5 w-3.5" />
+                                    Social Pack
+                                  </>
+                                )}
+                              </button>
+                            </>
+                          );
+                        })()}
                       </>
                     )}
 
                     {post.status !== "published" && (
                       <button
                         type="button"
-                        disabled={isPending}
-                        onClick={() =>
-                          startTransition(() => {
-                            void updateBlogStatusAction(post.id, "published");
-                          })
-                        }
-                        className="border border-emerald-500/30 bg-emerald-600/20 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-600/30 inline-flex items-center gap-1 cursor-pointer"
+                        disabled={isPending || Boolean(activeAction)}
+                        onClick={() => {
+                          setActiveAction({ postId: post.id, type: "publish" });
+                          startTransition(async () => {
+                            try {
+                              await updateBlogStatusAction(post.id, "published");
+                            } finally {
+                              setActiveAction(null);
+                            }
+                          });
+                        }}
+                        className="border border-emerald-500/30 bg-emerald-600/20 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-600/30 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                       >
-                        <Check className="h-3.5 w-3.5" />
-                        Publicar
+                        {activeAction?.postId === post.id && activeAction.type === "publish" ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Check className="h-3.5 w-3.5" />
+                        )}
+                        {activeAction?.postId === post.id && activeAction.type === "publish"
+                          ? "Publicando..."
+                          : "Publicar"}
                       </button>
                     )}
 
                     <button
                       type="button"
-                      disabled={isPending}
+                      disabled={isPending || Boolean(activeAction)}
                       onClick={() =>
                         startTransition(() => {
                           void deleteBlogPostAction(post.id);
