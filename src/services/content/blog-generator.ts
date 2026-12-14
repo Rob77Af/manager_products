@@ -1,5 +1,6 @@
 import type { ClippingItem } from "./f1-clipping";
 import { sanitizeEditorialText } from "./editorial-sanitizer";
+import { extractGeminiUsage, type AiUsageTelemetry } from "@/lib/ai-metrics";
 
 export interface GeneratedBlogDraft {
   title: string;
@@ -14,6 +15,7 @@ export interface GeneratedBlogDraft {
   sources: Array<{ label: string; url: string }>;
   socialSnippets: { x?: string; newsletter?: string };
   usedAi: boolean;
+  telemetry: AiUsageTelemetry;
 }
 
 function slugify(input: string): string {
@@ -26,7 +28,11 @@ function slugify(input: string): string {
     .slice(0, 90);
 }
 
-function buildDeterministicDraft(items: ClippingItem[], topic?: string): GeneratedBlogDraft {
+function buildDeterministicDraft(
+  items: ClippingItem[],
+  topic: string | undefined,
+  telemetry: AiUsageTelemetry
+): GeneratedBlogDraft {
   const dateLabel = new Date().toLocaleDateString("pt-BR", {
     day: "2-digit",
     month: "long",
@@ -96,6 +102,7 @@ function buildDeterministicDraft(items: ClippingItem[], topic?: string): Generat
       newsletter: `Confira os principais destaques do paddock da F1 coletados hoje (${dateLabel}).`,
     },
     usedAi: false,
+    telemetry,
   };
 }
 
@@ -103,9 +110,20 @@ export async function generateBlogDraftFromClipping(
   items: ClippingItem[],
   topic?: string
 ): Promise<GeneratedBlogDraft> {
+  const startedAt = Date.now();
+  const model = process.env.GEMINI_MODEL?.trim() || "gemini-4-hydrogen";
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || items.length === 0) {
-    return buildDeterministicDraft(items, topic);
+    return buildDeterministicDraft(items, topic, {
+      provider: "deterministic",
+      model: "deterministic",
+      usedFallback: true,
+      errorCode: !apiKey ? "missing_api_key" : "empty_clipping",
+      latencyMs: Date.now() - startedAt,
+      inputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+    });
   }
 
   const top = items.slice(0, 8);
@@ -130,8 +148,6 @@ export async function generateBlogDraftFromClipping(
     .filter(Boolean)
     .join("\n\n");
 
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-4-hydrogen";
-
   try {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -149,15 +165,35 @@ export async function generateBlogDraftFromClipping(
     );
 
     if (!res.ok) {
-      return buildDeterministicDraft(items, topic);
+      return buildDeterministicDraft(items, topic, {
+        provider: "gemini",
+        model,
+        usedFallback: true,
+        httpStatus: res.status,
+        errorCode: res.status === 429 ? "rate_limit" : "http_error",
+        latencyMs: Date.now() - startedAt,
+        inputTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+      });
     }
 
     const data = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      usageMetadata?: Record<string, unknown>;
     };
+    const usage = extractGeminiUsage(data);
     const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!rawText) {
-      return buildDeterministicDraft(items, topic);
+      return buildDeterministicDraft(items, topic, {
+        provider: "gemini",
+        model,
+        usedFallback: true,
+        httpStatus: res.status,
+        errorCode: "empty_response",
+        latencyMs: Date.now() - startedAt,
+        ...usage,
+      });
     }
 
     const parsed = JSON.parse(rawText) as {
@@ -173,7 +209,15 @@ export async function generateBlogDraftFromClipping(
     };
 
     if (!parsed.title || !parsed.content_md) {
-      return buildDeterministicDraft(items, topic);
+      return buildDeterministicDraft(items, topic, {
+        provider: "gemini",
+        model,
+        usedFallback: true,
+        httpStatus: res.status,
+        errorCode: "invalid_json_shape",
+        latencyMs: Date.now() - startedAt,
+        ...usage,
+      });
     }
 
     const coverImageUrl = top.find((i) => i.imageUrl)?.imageUrl ?? "";
@@ -199,8 +243,25 @@ export async function generateBlogDraftFromClipping(
           : {}),
       },
       usedAi: true,
+      telemetry: {
+        provider: "gemini",
+        model,
+        usedFallback: false,
+        httpStatus: res.status,
+        latencyMs: Date.now() - startedAt,
+        ...usage,
+      },
     };
-  } catch {
-    return buildDeterministicDraft(items, topic);
+  } catch (err) {
+    return buildDeterministicDraft(items, topic, {
+      provider: "gemini",
+      model,
+      usedFallback: true,
+      errorCode: err instanceof Error ? err.name : "exception",
+      latencyMs: Date.now() - startedAt,
+      inputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+    });
   }
 }

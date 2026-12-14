@@ -1,4 +1,5 @@
 import { sanitizeEditorialText } from "./editorial-sanitizer";
+import { extractGeminiUsage, type AiUsageTelemetry } from "@/lib/ai-metrics";
 
 export interface VideoScene {
   startSec: number;
@@ -47,6 +48,10 @@ export interface GeneratedVideoKit {
   reporterGender: "male" | "female";
   usedAi: boolean;
   usedTts: boolean;
+  telemetry: {
+    script: AiUsageTelemetry;
+    tts: AiUsageTelemetry;
+  };
 }
 
 function formatSrtTime(totalSeconds: number): string {
@@ -107,7 +112,30 @@ async function synthesizeNarrationTts(
   narrationText: string,
   apiKey: string,
   reporter: ReporterProfile
-): Promise<string> {
+): Promise<{ audioDataUrl: string; telemetry: AiUsageTelemetry }> {
+  const startedAt = Date.now();
+  const ttsChars = narrationText.length;
+  const model = "gemini-3.8-flash-tts";
+  let lastStatus: number | null = null;
+  let lastErrorCode: string | null = null;
+
+  if (!apiKey) {
+    return {
+      audioDataUrl: "",
+      telemetry: {
+        provider: "deterministic",
+        model,
+        usedFallback: true,
+        errorCode: "missing_api_key",
+        latencyMs: Date.now() - startedAt,
+        inputTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+        ttsChars,
+      },
+    };
+  }
+
   // Interactions API v1beta separa o estilo em speech_metadata.style para que o modelo
   // nunca leia instruções de voz em voz alta — apenas a narração literal em `text`.
   try {
@@ -120,7 +148,7 @@ async function synthesizeNarrationTts(
           "x-goog-api-key": apiKey,
         },
         body: JSON.stringify({
-          model: "gemini-3.8-flash-tts",
+          model,
           input: [
             {
               type: "user_input",
@@ -147,6 +175,7 @@ async function synthesizeNarrationTts(
         }),
       }
     );
+    lastStatus = interactionsRes.status;
 
     if (interactionsRes.ok) {
       const data = (await interactionsRes.json()) as {
@@ -156,6 +185,7 @@ async function synthesizeNarrationTts(
           content?: Array<{ type?: string; data?: string; mime_type?: string }>;
         }>;
         outputs?: Array<{ type?: string; data?: string; mime_type?: string }>;
+        usageMetadata?: Record<string, unknown>;
       };
 
       const stepAudio = data.steps
@@ -166,10 +196,26 @@ async function synthesizeNarrationTts(
       const picked = stepAudio ?? outputAudio ?? data.output_audio;
 
       if (picked?.data) {
-        return encodeInlineAudio(picked.data, picked.mime_type);
+        const usage = extractGeminiUsage(data);
+        return {
+          audioDataUrl: encodeInlineAudio(picked.data, picked.mime_type),
+          telemetry: {
+            provider: "gemini",
+            model,
+            usedFallback: false,
+            httpStatus: interactionsRes.status,
+            latencyMs: Date.now() - startedAt,
+            ...usage,
+            ttsChars,
+          },
+        };
       }
+      lastErrorCode = "empty_audio";
+    } else {
+      lastErrorCode = interactionsRes.status === 429 ? "rate_limit" : "http_error";
     }
-  } catch {
+  } catch (err) {
+    lastErrorCode = err instanceof Error ? err.name : "exception";
     // Continua para fallback abaixo
   }
 
@@ -197,8 +243,26 @@ async function synthesizeNarrationTts(
         }),
       }
     );
+    lastStatus = res.status;
 
-    if (!res.ok) return "";
+    if (!res.ok) {
+      return {
+        audioDataUrl: "",
+        telemetry: {
+          provider: "gemini",
+          model,
+          usedFallback: true,
+          httpStatus: res.status,
+          errorCode: res.status === 429 ? "rate_limit" : "http_error",
+          latencyMs: Date.now() - startedAt,
+          inputTokens: 0,
+          outputTokens: 0,
+          totalTokens: 0,
+          ttsChars,
+        },
+      };
+    }
+
     const data = (await res.json()) as {
       candidates?: Array<{
         content?: {
@@ -207,14 +271,55 @@ async function synthesizeNarrationTts(
           }>;
         };
       }>;
+      usageMetadata?: Record<string, unknown>;
     };
+    const usage = extractGeminiUsage(data);
 
     const inline = data.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
-    if (!inline?.data) return "";
+    if (!inline?.data) {
+      return {
+        audioDataUrl: "",
+        telemetry: {
+          provider: "gemini",
+          model,
+          usedFallback: true,
+          httpStatus: res.status,
+          errorCode: "empty_audio",
+          latencyMs: Date.now() - startedAt,
+          ...usage,
+          ttsChars,
+        },
+      };
+    }
 
-    return encodeInlineAudio(inline.data, inline.mimeType);
-  } catch {
-    return "";
+    return {
+      audioDataUrl: encodeInlineAudio(inline.data, inline.mimeType),
+      telemetry: {
+        provider: "gemini",
+        model,
+        usedFallback: false,
+        httpStatus: res.status,
+        latencyMs: Date.now() - startedAt,
+        ...usage,
+        ttsChars,
+      },
+    };
+  } catch (err) {
+    return {
+      audioDataUrl: "",
+      telemetry: {
+        provider: "gemini",
+        model,
+        usedFallback: true,
+        httpStatus: lastStatus,
+        errorCode: lastErrorCode ?? (err instanceof Error ? err.name : "exception"),
+        latencyMs: Date.now() - startedAt,
+        inputTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+        ttsChars,
+      },
+    };
   }
 }
 
@@ -256,8 +361,19 @@ export async function generateVideoKitFromBlog(input: {
   let hashtags = ["#F1", "#Formula1", "#Shorts", "#TS1"];
   let usedAi = false;
 
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const apiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-4-hydrogen";
+  const scriptStartedAt = Date.now();
+  let scriptTelemetry: AiUsageTelemetry = {
+    provider: apiKey ? "gemini" : "deterministic",
+    model: apiKey ? model : "deterministic",
+    usedFallback: true,
+    errorCode: apiKey ? null : "missing_api_key",
+    latencyMs: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    totalTokens: 0,
+  };
 
   if (apiKey) {
     try {
@@ -290,7 +406,9 @@ export async function generateVideoKitFromBlog(input: {
       if (res.ok) {
         const data = (await res.json()) as {
           candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          usageMetadata?: Record<string, unknown>;
         };
+        const usage = extractGeminiUsage(data);
         const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
         if (raw) {
           const parsed = JSON.parse(raw) as {
@@ -316,8 +434,39 @@ export async function generateVideoKitFromBlog(input: {
               .slice(0, 10);
           }
         }
+        scriptTelemetry = {
+          provider: "gemini",
+          model,
+          usedFallback: !usedAi,
+          httpStatus: res.status,
+          errorCode: usedAi ? null : "invalid_json_shape",
+          latencyMs: Date.now() - scriptStartedAt,
+          ...usage,
+        };
+      } else {
+        scriptTelemetry = {
+          provider: "gemini",
+          model,
+          usedFallback: true,
+          httpStatus: res.status,
+          errorCode: res.status === 429 ? "rate_limit" : "http_error",
+          latencyMs: Date.now() - scriptStartedAt,
+          inputTokens: 0,
+          outputTokens: 0,
+          totalTokens: 0,
+        };
       }
-    } catch {
+    } catch (err) {
+      scriptTelemetry = {
+        provider: "gemini",
+        model,
+        usedFallback: true,
+        errorCode: err instanceof Error ? err.name : "exception",
+        latencyMs: Date.now() - scriptStartedAt,
+        inputTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+      };
       // Usa fallback determinístico
     }
   }
@@ -330,7 +479,7 @@ export async function generateVideoKitFromBlog(input: {
     )
     .join("\n\n");
   const subtitlesSrt = buildSrtFromScenes(scenes);
-  const audioDataUrl = apiKey ? await synthesizeNarrationTts(fullNarration, apiKey, reporter) : "";
+  const ttsResult = await synthesizeNarrationTts(fullNarration, apiKey, reporter);
 
   return {
     title: `Video Kit 9:16 (${reporter.name}): ${cleanTitle}`,
@@ -338,11 +487,15 @@ export async function generateVideoKitFromBlog(input: {
     scriptMd,
     scenes,
     subtitlesSrt,
-    audioDataUrl,
+    audioDataUrl: ttsResult.audioDataUrl,
     hashtags,
     reporterName: reporter.name,
     reporterGender: reporter.id,
     usedAi,
-    usedTts: Boolean(audioDataUrl),
+    usedTts: Boolean(ttsResult.audioDataUrl),
+    telemetry: {
+      script: scriptTelemetry,
+      tts: ttsResult.telemetry,
+    },
   };
 }

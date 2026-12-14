@@ -7,6 +7,7 @@ import { getDb, isDatabaseConfigured } from "@/db";
 import { auditLogs, blogPosts } from "@/db/schema";
 import { collectF1Clipping } from "@/services/content/f1-clipping";
 import { generateBlogDraftFromClipping } from "@/services/content/blog-generator";
+import { recordAiUsage } from "@/lib/ai-metrics";
 
 function slugify(input: string): string {
   return input
@@ -199,19 +200,28 @@ export async function runBlogAutomationAction(projectId: string, topic?: string)
       })
       .returning();
 
-    await db.insert(auditLogs).values({
-      projectId,
-      source: "admin",
-      action: "blog_automation_generated",
-      status: "ok",
-      payload: {
-        postId: created.id,
-        slug: created.slug,
-        usedAi: draft.usedAi,
-        sourcesSucceeded: clipping.sourcesSucceeded,
-        itemsCollected: clipping.items.length,
-      },
-    });
+    await Promise.all([
+      db.insert(auditLogs).values({
+        projectId,
+        source: "admin",
+        action: "blog_automation_generated",
+        status: "ok",
+        payload: {
+          postId: created.id,
+          slug: created.slug,
+          usedAi: draft.usedAi,
+          sourcesSucceeded: clipping.sourcesSucceeded,
+          itemsCollected: clipping.items.length,
+        },
+      }),
+      recordAiUsage({
+        projectId,
+        source: "admin",
+        feature: "blog_clipping",
+        ...draft.telemetry,
+        meta: { postId: created.id, slug: created.slug },
+      }),
+    ]);
 
     revalidatePath("/blog");
     revalidatePath("/");

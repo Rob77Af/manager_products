@@ -5,6 +5,7 @@ import {
   ArrowRight,
   CalendarDays,
   Clapperboard,
+  Cpu,
   FileText,
   FolderKanban,
   Image as ImageIcon,
@@ -26,6 +27,7 @@ import {
   workAgendaEntries,
 } from "@/db/schema";
 import { getActiveProjectContext } from "@/lib/active-project";
+import { formatTokenCount, getWeeklyAiSummary } from "@/lib/ai-metrics";
 import { getProjectQuickLinks } from "@/lib/project-links";
 import { getDailyLayoutConfig } from "@/lib/daily-layout";
 import { getEnabledModules, getProjectType } from "@/lib/project-modules";
@@ -81,6 +83,7 @@ export default async function OverviewPage() {
     projectConnections,
     projectAgenda,
     recentLogs,
+    aiSummary,
   ] = await Promise.all([
     db
       .select()
@@ -105,6 +108,7 @@ export default async function OverviewPage() {
       .where(eq(auditLogs.projectId, activeProject.id))
       .orderBy(desc(auditLogs.createdAt))
       .limit(8),
+    getWeeklyAiSummary(activeProject.id),
   ]);
 
   const enabledModules = getEnabledModules(activeProject.metadata);
@@ -364,7 +368,7 @@ export default async function OverviewPage() {
         <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-300">
           Operação &amp; Infraestrutura
         </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {roadmapEnabled && (
             <Link
               href="/roadmap"
@@ -409,6 +413,36 @@ export default async function OverviewPage() {
             </div>
             <p className="text-3xl font-bold text-zinc-100">{activeKeys.length}</p>
             <p className="text-xs text-zinc-400 mt-1">Autenticação via header x-api-key</p>
+          </Link>
+
+          <Link
+            href="/logs#ai-metrics"
+            className={`border bg-zinc-900/50 p-5 transition-colors ${
+              aiSummary.alert.level === "critical"
+                ? "border-red-500/50 hover:border-red-400"
+                : aiSummary.alert.level === "warning"
+                  ? "border-amber-500/50 hover:border-amber-400"
+                  : "border-zinc-800 hover:border-indigo-500/40"
+            }`}
+          >
+            <div className="flex items-center justify-between text-zinc-400 text-sm mb-2">
+              <span>Consumo Semanal IA</span>
+              <Cpu
+                className={`h-4 w-4 ${
+                  aiSummary.alert.level === "critical"
+                    ? "text-red-400"
+                    : aiSummary.alert.level === "warning"
+                      ? "text-amber-400"
+                      : "text-indigo-400"
+                }`}
+              />
+            </div>
+            <p className="text-3xl font-bold text-zinc-100">{aiSummary.usedPercent}%</p>
+            <p className="text-xs text-zinc-400 mt-1">
+              {formatTokenCount(aiSummary.weekTokens)} /{" "}
+              {formatTokenCount(aiSummary.weeklyTokenBudget)} tok
+              {aiSummary.spikeRatio !== null ? ` · ${aiSummary.spikeRatio}x vs. média` : ""}
+            </p>
           </Link>
         </div>
       </section>

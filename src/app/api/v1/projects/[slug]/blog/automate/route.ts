@@ -5,6 +5,7 @@ import { auditLogs, blogPosts, projects } from "@/db/schema";
 import { authenticateApiRequest } from "@/lib/api-auth";
 import { collectF1Clipping } from "@/services/content/f1-clipping";
 import { generateBlogDraftFromClipping } from "@/services/content/blog-generator";
+import { recordAiUsage } from "@/lib/ai-metrics";
 
 function hasValidCronSecret(request: NextRequest): boolean {
   const cronSecret = process.env.CRON_SECRET?.trim();
@@ -74,19 +75,28 @@ export async function POST(
     })
     .returning();
 
-  await db.insert(auditLogs).values({
-    projectId: project.id,
-    source: "api",
-    action: "blog_automation_generated",
-    status: "ok",
-    payload: {
-      postId: created.id,
-      slug: created.slug,
-      usedAi: draft.usedAi,
-      sourcesSucceeded: clipping.sourcesSucceeded,
-      itemsCollected: clipping.items.length,
-    },
-  });
+  await Promise.all([
+    db.insert(auditLogs).values({
+      projectId: project.id,
+      source: "api",
+      action: "blog_automation_generated",
+      status: "ok",
+      payload: {
+        postId: created.id,
+        slug: created.slug,
+        usedAi: draft.usedAi,
+        sourcesSucceeded: clipping.sourcesSucceeded,
+        itemsCollected: clipping.items.length,
+      },
+    }),
+    recordAiUsage({
+      projectId: project.id,
+      source: "api",
+      feature: "blog_clipping",
+      ...draft.telemetry,
+      meta: { postId: created.id, slug: created.slug },
+    }),
+  ]);
 
   return NextResponse.json(
     {

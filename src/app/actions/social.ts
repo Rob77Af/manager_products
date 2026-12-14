@@ -8,6 +8,7 @@ import { auditLogs, blogPosts, socialConnections, socialPosts } from "@/db/schem
 import { sanitizeEditorialText } from "@/services/content/editorial-sanitizer";
 import { generateVideoKitFromBlog } from "@/services/content/video-kit-generator";
 import { publishSocialPost } from "@/services/social/publisher";
+import { extractGeminiUsage, recordAiUsage, type AiUsageTelemetry } from "@/lib/ai-metrics";
 
 const saveSocialSchema = z.object({
   id: z.string().uuid().optional(),
@@ -141,6 +142,18 @@ export async function generateSocialPackFromBlogAction(blogPostId: string) {
 
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-4-hydrogen";
+  const aiStartedAt = Date.now();
+  let usedAiPack = false;
+  let aiTelemetry: AiUsageTelemetry = {
+    provider: apiKey ? "gemini" : "deterministic",
+    model: apiKey ? model : "deterministic",
+    usedFallback: true,
+    errorCode: apiKey ? null : "missing_api_key",
+    latencyMs: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    totalTokens: 0,
+  };
 
   if (apiKey) {
     try {
@@ -167,7 +180,9 @@ export async function generateSocialPackFromBlogAction(blogPostId: string) {
       if (res.ok) {
         const data = (await res.json()) as {
           candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          usageMetadata?: Record<string, unknown>;
         };
+        const usage = extractGeminiUsage(data);
         const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
         if (raw) {
           const parsed = JSON.parse(raw) as {
@@ -175,12 +190,52 @@ export async function generateSocialPackFromBlogAction(blogPostId: string) {
             instagram_caption?: string;
             x_post?: string;
           };
-          if (parsed.tiktok_script) tiktokScript = parsed.tiktok_script;
-          if (parsed.instagram_caption) igCaption = parsed.instagram_caption;
-          if (parsed.x_post) xPost = parsed.x_post;
+          if (parsed.tiktok_script) {
+            tiktokScript = parsed.tiktok_script;
+            usedAiPack = true;
+          }
+          if (parsed.instagram_caption) {
+            igCaption = parsed.instagram_caption;
+            usedAiPack = true;
+          }
+          if (parsed.x_post) {
+            xPost = parsed.x_post;
+            usedAiPack = true;
+          }
         }
+        aiTelemetry = {
+          provider: "gemini",
+          model,
+          usedFallback: !usedAiPack,
+          httpStatus: res.status,
+          errorCode: usedAiPack ? null : "invalid_json_shape",
+          latencyMs: Date.now() - aiStartedAt,
+          ...usage,
+        };
+      } else {
+        aiTelemetry = {
+          provider: "gemini",
+          model,
+          usedFallback: true,
+          httpStatus: res.status,
+          errorCode: res.status === 429 ? "rate_limit" : "http_error",
+          latencyMs: Date.now() - aiStartedAt,
+          inputTokens: 0,
+          outputTokens: 0,
+          totalTokens: 0,
+        };
       }
-    } catch {
+    } catch (err) {
+      aiTelemetry = {
+        provider: "gemini",
+        model,
+        usedFallback: true,
+        errorCode: err instanceof Error ? err.name : "exception",
+        latencyMs: Date.now() - aiStartedAt,
+        inputTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+      };
       // Fallback determinístico já preenchido
     }
   }
@@ -222,13 +277,22 @@ export async function generateSocialPackFromBlogAction(blogPostId: string) {
     },
   ]);
 
-  await db.insert(auditLogs).values({
-    projectId: post.projectId,
-    source: "admin",
-    action: "social_pack_generated",
-    status: "ok",
-    payload: { blogPostId: post.id, count: 3 },
-  });
+  await Promise.all([
+    db.insert(auditLogs).values({
+      projectId: post.projectId,
+      source: "admin",
+      action: "social_pack_generated",
+      status: "ok",
+      payload: { blogPostId: post.id, count: 3, usedAi: usedAiPack },
+    }),
+    recordAiUsage({
+      projectId: post.projectId,
+      source: "admin",
+      feature: "social_pack",
+      ...aiTelemetry,
+      meta: { blogPostId: post.id },
+    }),
+  ]);
 
   revalidatePath("/social");
   return { ok: true as const, summary: "Social Pack criado (TikTok/Shorts, Instagram e X) em /social!" };
@@ -279,18 +343,34 @@ export async function generateVideoKitFromBlogAction(blogPostId: string) {
     status: "draft",
   });
 
-  await db.insert(auditLogs).values({
-    projectId: post.projectId,
-    source: "admin",
-    action: "video_kit_generated",
-    status: "ok",
-    payload: {
-      blogPostId: post.id,
-      scenesCount: kit.scenes.length,
-      usedAi: kit.usedAi,
-      usedTts: kit.usedTts,
-    },
-  });
+  await Promise.all([
+    db.insert(auditLogs).values({
+      projectId: post.projectId,
+      source: "admin",
+      action: "video_kit_generated",
+      status: "ok",
+      payload: {
+        blogPostId: post.id,
+        scenesCount: kit.scenes.length,
+        usedAi: kit.usedAi,
+        usedTts: kit.usedTts,
+      },
+    }),
+    recordAiUsage({
+      projectId: post.projectId,
+      source: "admin",
+      feature: "video_kit_script",
+      ...kit.telemetry.script,
+      meta: { blogPostId: post.id, scenesCount: kit.scenes.length },
+    }),
+    recordAiUsage({
+      projectId: post.projectId,
+      source: "admin",
+      feature: "video_kit_tts",
+      ...kit.telemetry.tts,
+      meta: { blogPostId: post.id, reporterName: kit.reporterName },
+    }),
+  ]);
 
   revalidatePath("/social");
   return {
