@@ -68,6 +68,7 @@ export function SocialManager({
   const [scriptMd, setScriptMd] = useState("");
   const [hashtags, setHashtags] = useState("#F1 #Formula1 #TS1");
   const [scheduledAt, setScheduledAt] = useState("");
+  const [mediaUrl, setMediaUrl] = useState("");
   const [publishedUrl, setPublishedUrl] = useState("");
   const [status, setStatus] = useState<
     "idea" | "draft" | "scheduled" | "published" | "archived"
@@ -97,6 +98,7 @@ export function SocialManager({
     setScriptMd("");
     setHashtags("#F1 #Formula1 #TS1");
     setScheduledAt("");
+    setMediaUrl("");
     setPublishedUrl("");
     setStatus("draft");
     if (closeAfter) setShowForm(false);
@@ -123,6 +125,7 @@ export function SocialManager({
     setScheduledAt(
       post.scheduledAt ? new Date(post.scheduledAt).toISOString().slice(0, 16) : ""
     );
+    setMediaUrl(post.mediaUrl);
     setPublishedUrl(post.publishedUrl);
     setStatus(post.status);
     setActiveTab("queue");
@@ -147,6 +150,7 @@ export function SocialManager({
         scriptMd,
         hashtags,
         scheduledAt: scheduledAt || undefined,
+        mediaUrl,
         publishedUrl,
         status,
       });
@@ -354,13 +358,22 @@ export function SocialManager({
                 </select>
               </div>
 
-              <input
-                type="text"
-                placeholder="URL publicada (opcional)"
-                value={publishedUrl}
-                onChange={(e) => setPublishedUrl(e.target.value)}
-                className="w-full border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-              />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  placeholder="URL do vídeo (.mp4 / Cloudflare R2 — opcional)"
+                  value={mediaUrl}
+                  onChange={(e) => setMediaUrl(e.target.value)}
+                  className="w-full border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                />
+                <input
+                  type="text"
+                  placeholder="URL publicada (opcional)"
+                  value={publishedUrl}
+                  onChange={(e) => setPublishedUrl(e.target.value)}
+                  className="w-full border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
 
               <div className="flex items-center gap-2">
                 <button

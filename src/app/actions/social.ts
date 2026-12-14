@@ -46,16 +46,14 @@ export async function saveSocialPostAction(input: z.infer<typeof saveSocialSchem
 
   const db = getDb();
   const now = new Date();
-  const values = {
+  const baseValues = {
     projectId: parsed.data.projectId,
-    blogPostId: parsed.data.blogPostId ?? null,
     platform: parsed.data.platform,
     format: parsed.data.format,
     title: sanitizeEditorialText(parsed.data.title),
     caption: sanitizeEditorialText(parsed.data.caption ?? ""),
     scriptMd: sanitizeEditorialText(parsed.data.scriptMd ?? ""),
     hashtags: parseHashtags(parsed.data.hashtags),
-    mediaUrl: parsed.data.mediaUrl?.trim() ?? "",
     publishedUrl: parsed.data.publishedUrl?.trim() ?? "",
     status: parsed.data.status,
     scheduledAt: parsed.data.scheduledAt ? new Date(parsed.data.scheduledAt) : null,
@@ -64,9 +62,24 @@ export async function saveSocialPostAction(input: z.infer<typeof saveSocialSchem
   };
 
   if (parsed.data.id) {
-    await db.update(socialPosts).set(values).where(eq(socialPosts.id, parsed.data.id));
+    await db
+      .update(socialPosts)
+      .set({
+        ...baseValues,
+        ...(parsed.data.blogPostId !== undefined
+          ? { blogPostId: parsed.data.blogPostId }
+          : {}),
+        ...(parsed.data.mediaUrl !== undefined
+          ? { mediaUrl: parsed.data.mediaUrl.trim() }
+          : {}),
+      })
+      .where(eq(socialPosts.id, parsed.data.id));
   } else {
-    await db.insert(socialPosts).values(values);
+    await db.insert(socialPosts).values({
+      ...baseValues,
+      blogPostId: parsed.data.blogPostId ?? null,
+      mediaUrl: parsed.data.mediaUrl?.trim() ?? "",
+    });
   }
 
   revalidatePath("/social");
