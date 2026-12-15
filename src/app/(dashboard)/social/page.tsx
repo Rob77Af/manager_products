@@ -59,7 +59,13 @@ export default async function SocialPage({
       initialPosts={projectSocialPosts}
       initialConnections={projectConnections}
       studioEnabled={isModuleEnabled(activeProject.metadata, "graphic-studio")}
-      initialTab={tab === "connections" ? "connections" : "queue"}
+      initialTab={
+        tab === "connections"
+          ? "connections"
+          : tab === "brand-kit"
+            ? "brand-kit"
+            : "queue"
+      }
     />
   );
 }

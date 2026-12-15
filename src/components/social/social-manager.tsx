@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import {
   Check,
+  CopyPlus,
   Download,
   ExternalLink,
   Film,
@@ -12,19 +13,30 @@ import {
   Plus,
   Send,
   Share2,
+  Sliders,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
 import type { Project, SocialConnection, SocialPost } from "@/db/schema";
 import {
+  cloneVideoKitForPlatformAction,
   deleteSocialPostAction,
   publishSocialPostNowAction,
   saveSocialPostAction,
   triggerRenderVideoAction,
   updateSocialStatusAction,
 } from "@/app/actions/social";
+import {
+  getPostVideoOverride,
+  getProjectVideoBrandKit,
+  TARGET_PLATFORM_PROFILES,
+  type TargetPlatformProfileId,
+} from "@/lib/video-production";
 import { SceneImageEditor } from "@/components/social/scene-image-editor";
 import { SocialConnectionsPanel } from "@/components/social/social-connections-panel";
+import { VideoBrandKitPanel } from "@/components/social/video-brand-kit-panel";
+import { VideoStudioModal } from "@/components/social/video-studio-modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -34,7 +46,7 @@ interface SocialManagerProps {
   initialPosts: SocialPost[];
   initialConnections: SocialConnection[];
   studioEnabled?: boolean;
-  initialTab?: "queue" | "connections";
+  initialTab?: "queue" | "brand-kit" | "connections";
 }
 
 function hasReadyMp4Url(mediaUrl?: string | null): boolean {
@@ -53,8 +65,9 @@ export function SocialManager({
   studioEnabled = true,
   initialTab = "queue",
 }: SocialManagerProps) {
-  const [activeTab, setActiveTab] = useState<"queue" | "connections">(initialTab);
+  const [activeTab, setActiveTab] = useState<"queue" | "brand-kit" | "connections">(initialTab);
   const [showForm, setShowForm] = useState(false);
+  const [studioPostId, setStudioPostId] = useState<string | null>(null);
   const [platformFilter, setPlatformFilter] = useState<string>("all");
   const [onlyVideoKits, setOnlyVideoKits] = useState(false);
 
@@ -90,6 +103,10 @@ export function SocialManager({
   const activeConnectionsCount = initialConnections.filter(
     (c) => c.isActive && Boolean(c.webhookUrl)
   ).length;
+  const brandKit = getProjectVideoBrandKit(project.metadata);
+  const activeStudioPost = studioPostId
+    ? initialPosts.find((p) => p.id === studioPostId) ?? null
+    : null;
 
   function resetForm(closeAfter = true) {
     setEditingId(undefined);
@@ -211,6 +228,19 @@ export function SocialManager({
 
         <button
           type="button"
+          onClick={() => setActiveTab("brand-kit")}
+          className={`inline-flex items-center gap-2 border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+            activeTab === "brand-kit"
+              ? "border-amber-500/60 bg-amber-500/20 text-amber-200"
+              : "border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-zinc-200"
+          }`}
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          Brand Kit &amp; Vídeo
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab("connections")}
           className={`inline-flex items-center gap-2 border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
             activeTab === "connections"
@@ -236,6 +266,8 @@ export function SocialManager({
 
       {activeTab === "connections" ? (
         <SocialConnectionsPanel projectId={project.id} connections={initialConnections} />
+      ) : activeTab === "brand-kit" ? (
+        <VideoBrandKitPanel projectId={project.id} initialBrandKit={brandKit} />
       ) : (
         <div className="space-y-6">
           {showForm && (
@@ -571,6 +603,47 @@ export function SocialManager({
                               </span>
                             </>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => setStudioPostId(post.id)}
+                            className="border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 text-[11px] font-medium text-indigo-200 hover:bg-indigo-500/25 inline-flex items-center gap-1 cursor-pointer"
+                            title="Editar legendas, estilo visual, voz TTS, trilha do R2 e vinheta"
+                          >
+                            <Sliders className="h-3 w-3" />
+                            Legendas &amp; Áudio
+                          </button>
+                          <label className="inline-flex items-center gap-1 border border-zinc-700 bg-zinc-900 px-2 py-1 text-[10px] text-zinc-300">
+                            <CopyPlus className="h-3 w-3 text-teal-400" />
+                            <select
+                              defaultValue=""
+                              disabled={isPending}
+                              onChange={(e) => {
+                                const chosen = e.target.value as TargetPlatformProfileId | "";
+                                e.target.value = "";
+                                if (!chosen) return;
+                                setError(null);
+                                setNotice(null);
+                                startTransition(async () => {
+                                  const res = await cloneVideoKitForPlatformAction({
+                                    postId: post.id,
+                                    targetProfile: chosen,
+                                  });
+                                  if (!res.ok) setError(res.error);
+                                  else setNotice(`Variante "${res.label}" criada na fila com Safe Zone ajustada!`);
+                                });
+                              }}
+                              className="bg-transparent text-zinc-200 outline-none cursor-pointer"
+                            >
+                              <option value="" className="bg-zinc-950">
+                                Adaptar p/ rede...
+                              </option>
+                              {Object.values(TARGET_PLATFORM_PROFILES).map((prof) => (
+                                <option key={prof.id} value={prof.id} className="bg-zinc-950">
+                                  {prof.label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
                         </div>
                       )}
 
@@ -680,6 +753,17 @@ export function SocialManager({
             )}
           </section>
         </div>
+      )}
+
+      {activeStudioPost && (
+        <VideoStudioModal
+          projectId={project.id}
+          post={activeStudioPost}
+          brandKit={brandKit}
+          initialOverride={getPostVideoOverride(project.metadata, activeStudioPost.id)}
+          onClose={() => setStudioPostId(null)}
+          onStatusMessage={(msg) => setNotice(msg)}
+        />
       )}
     </div>
   );

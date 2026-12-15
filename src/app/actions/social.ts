@@ -4,11 +4,20 @@ import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { auditLogs, blogPosts, socialConnections, socialPosts } from "@/db/schema";
+import { auditLogs, blogPosts, projects, socialConnections, socialPosts } from "@/db/schema";
 import { sanitizeEditorialText } from "@/services/content/editorial-sanitizer";
-import { generateVideoKitFromBlog } from "@/services/content/video-kit-generator";
+import {
+  generateVideoKitFromBlog,
+  resynthesizeVideoNarration,
+} from "@/services/content/video-kit-generator";
 import { publishSocialPost } from "@/services/social/publisher";
 import { extractGeminiUsage, recordAiUsage, type AiUsageTelemetry } from "@/lib/ai-metrics";
+import {
+  TARGET_PLATFORM_PROFILES,
+  type PostVideoOverrideConfig,
+  type TargetPlatformProfileId,
+  type VideoBrandKitConfig,
+} from "@/lib/video-production";
 
 const saveSocialSchema = z.object({
   id: z.string().uuid().optional(),
@@ -114,7 +123,34 @@ export async function deleteSocialPostAction(postId: string) {
     return { ok: false as const, error: "DATABASE_URL não configurada." };
   }
   const db = getDb();
-  await db.delete(socialPosts).where(eq(socialPosts.id, postId));
+  const [deleted] = await db
+    .delete(socialPosts)
+    .where(eq(socialPosts.id, postId))
+    .returning({ projectId: socialPosts.projectId });
+
+  if (deleted) {
+    const [proj] = await db
+      .select({ metadata: projects.metadata })
+      .from(projects)
+      .where(eq(projects.id, deleted.projectId))
+      .limit(1);
+    const meta = (proj?.metadata ?? {}) as Record<string, unknown>;
+    const existingConfigs =
+      meta.videoPostConfigs && typeof meta.videoPostConfigs === "object"
+        ? ({ ...meta.videoPostConfigs } as Record<string, unknown>)
+        : null;
+    if (existingConfigs && postId in existingConfigs) {
+      delete existingConfigs[postId];
+      await db
+        .update(projects)
+        .set({
+          metadata: { ...meta, videoPostConfigs: existingConfigs },
+          updatedAt: new Date(),
+        })
+        .where(eq(projects.id, deleted.projectId));
+    }
+  }
+
   revalidatePath("/social");
   revalidatePath("/graphic-studio");
   return { ok: true as const };
@@ -573,4 +609,261 @@ export async function triggerRenderVideoAction(postId: string) {
       error: err instanceof Error ? err.message : "Erro de rede ao acionar GitHub Actions.",
     };
   }
+}
+
+/** Saves the project's default Video Brand Kit inside `projects.metadata.videoBrandKit`. */
+export async function saveVideoBrandKitAction(
+  projectId: string,
+  brandKit: VideoBrandKitConfig
+) {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+
+  const db = getDb();
+  const [project] = await db
+    .select({ id: projects.id, metadata: projects.metadata })
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .limit(1);
+
+  if (!project) {
+    return { ok: false as const, error: "Projeto não encontrado." };
+  }
+
+  const currentMeta = (project.metadata ?? {}) as Record<string, unknown>;
+  await db
+    .update(projects)
+    .set({
+      metadata: {
+        ...currentMeta,
+        videoBrandKit: brandKit,
+      },
+      updatedAt: new Date(),
+    })
+    .where(eq(projects.id, projectId));
+
+  await db.insert(auditLogs).values({
+    projectId,
+    source: "admin",
+    action: "video_brand_kit_updated",
+    status: "ok",
+    payload: {
+      defaultProfile: brandKit.defaultProfile,
+      soundtrackEnabled: brandKit.soundtrack.enabled,
+      tracksCount: brandKit.tracksLibrary.length,
+    },
+  });
+
+  revalidatePath("/social");
+  return { ok: true as const };
+}
+
+const MAX_CUSTOM_AUDIO_CHARS = 5_500_000;
+
+/** Saves subtitle text/timings, custom uploaded audio (if any) and per-post video studio overrides. */
+export async function savePostVideoStudioAction(input: {
+  projectId: string;
+  postId: string;
+  subtitlesSrt: string;
+  videoConfig: PostVideoOverrideConfig;
+  customAudioDataUrl?: string;
+}) {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+  if (input.customAudioDataUrl && input.customAudioDataUrl.length > MAX_CUSTOM_AUDIO_CHARS) {
+    return {
+      ok: false as const,
+      error: "Áudio muito grande para salvar direto no banco (~4 MB máx). Use URL pública no R2.",
+    };
+  }
+
+  const db = getDb();
+  const [post] = await db
+    .select()
+    .from(socialPosts)
+    .where(eq(socialPosts.id, input.postId))
+    .limit(1);
+
+  if (!post) {
+    return { ok: false as const, error: "Video Kit não encontrado." };
+  }
+
+  const [project] = await db
+    .select({ metadata: projects.metadata })
+    .from(projects)
+    .where(eq(projects.id, input.projectId))
+    .limit(1);
+
+  const currentMeta = (project?.metadata ?? {}) as Record<string, unknown>;
+  const existingPostConfigs =
+    currentMeta.videoPostConfigs && typeof currentMeta.videoPostConfigs === "object"
+      ? ({ ...currentMeta.videoPostConfigs } as Record<string, PostVideoOverrideConfig>)
+      : {};
+
+  existingPostConfigs[input.postId] = input.videoConfig;
+
+  const postUpdates: {
+    subtitlesSrt: string;
+    audioDataUrl?: string;
+    updatedAt: Date;
+  } = {
+    subtitlesSrt: input.subtitlesSrt,
+    updatedAt: new Date(),
+  };
+
+  if (input.customAudioDataUrl !== undefined) {
+    postUpdates.audioDataUrl = input.customAudioDataUrl;
+  }
+
+  await Promise.all([
+    db.update(socialPosts).set(postUpdates).where(eq(socialPosts.id, input.postId)),
+    db
+      .update(projects)
+      .set({
+        metadata: {
+          ...currentMeta,
+          videoPostConfigs: existingPostConfigs,
+        },
+        updatedAt: new Date(),
+      })
+      .where(eq(projects.id, input.projectId)),
+  ]);
+
+  revalidatePath("/social");
+  return { ok: true as const };
+}
+
+/** Re-generates narration TTS audio for edited text and reporter voice inside Video Studio. */
+export async function resynthesizePostAudioAction(input: {
+  projectId: string;
+  postId: string;
+  narrationText: string;
+  reporterGender: "male" | "female";
+}) {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+  const cleanText = input.narrationText.trim();
+  if (cleanText.length < 10) {
+    return { ok: false as const, error: "Informe ao menos 10 caracteres de texto falado para gerar o TTS." };
+  }
+
+  const result = await resynthesizeVideoNarration({
+    narrationText: cleanText,
+    reporterGender: input.reporterGender,
+  });
+
+  const db = getDb();
+  await recordAiUsage({
+    projectId: input.projectId,
+    source: "admin",
+    feature: "video_kit_tts",
+    ...result.telemetry,
+    meta: { postId: input.postId, reporterName: result.reporterName, regenerated: true },
+  });
+
+  if (!result.audioDataUrl) {
+    return {
+      ok: false as const,
+      error: "Não foi possível gerar o novo áudio TTS (verifique GEMINI_API_KEY ou limites da API).",
+    };
+  }
+
+  await db
+    .update(socialPosts)
+    .set({
+      audioDataUrl: result.audioDataUrl,
+      updatedAt: new Date(),
+    })
+    .where(eq(socialPosts.id, input.postId));
+
+  revalidatePath("/social");
+  return {
+    ok: true as const,
+    audioDataUrl: result.audioDataUrl,
+    reporterName: result.reporterName,
+  };
+}
+
+/** Clones an existing Video Kit targeting another social platform/aspect profile with matching safe zones. */
+export async function cloneVideoKitForPlatformAction(input: {
+  postId: string;
+  targetProfile: TargetPlatformProfileId;
+}) {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+
+  const db = getDb();
+  const [sourcePost] = await db
+    .select()
+    .from(socialPosts)
+    .where(eq(socialPosts.id, input.postId))
+    .limit(1);
+
+  if (!sourcePost) {
+    return { ok: false as const, error: "Video Kit original não encontrado." };
+  }
+
+  const profileMeta = TARGET_PLATFORM_PROFILES[input.targetProfile];
+  if (!profileMeta) {
+    return { ok: false as const, error: "Perfil de plataforma inválido." };
+  }
+
+  const [cloned] = await db
+    .insert(socialPosts)
+    .values({
+      projectId: sourcePost.projectId,
+      blogPostId: sourcePost.blogPostId,
+      platform: profileMeta.platform,
+      format: profileMeta.format,
+      title: `[${profileMeta.label}] ${sourcePost.title.replace(/^\[[^\]]+\]\s*/, "")}`,
+      caption: sourcePost.caption,
+      scriptMd: sourcePost.scriptMd,
+      hashtags: sourcePost.hashtags,
+      scenesJson: sourcePost.scenesJson,
+      subtitlesSrt: sourcePost.subtitlesSrt,
+      audioDataUrl: sourcePost.audioDataUrl,
+      mediaUrl: "",
+      status: "draft",
+    })
+    .returning();
+
+  const [project] = await db
+    .select({ metadata: projects.metadata })
+    .from(projects)
+    .where(eq(projects.id, sourcePost.projectId))
+    .limit(1);
+
+  const currentMeta = (project?.metadata ?? {}) as Record<string, unknown>;
+  const existingPostConfigs =
+    currentMeta.videoPostConfigs && typeof currentMeta.videoPostConfigs === "object"
+      ? ({ ...currentMeta.videoPostConfigs } as Record<string, PostVideoOverrideConfig>)
+      : {};
+  const sourceOverride = existingPostConfigs[sourcePost.id] ?? {};
+
+  existingPostConfigs[cloned.id] = {
+    ...sourceOverride,
+    targetProfile: input.targetProfile,
+    subtitles: {
+      ...(sourceOverride.subtitles ?? {}),
+      marginV: profileMeta.safeZone.recommendedMarginV,
+    },
+  };
+
+  await db
+    .update(projects)
+    .set({
+      metadata: {
+        ...currentMeta,
+        videoPostConfigs: existingPostConfigs,
+      },
+      updatedAt: new Date(),
+    })
+    .where(eq(projects.id, sourcePost.projectId));
+
+  revalidatePath("/social");
+  return { ok: true as const, postId: cloned.id, label: profileMeta.label };
 }

@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { auditLogs, socialPosts } from "@/db/schema";
+import { auditLogs, projects, socialPosts } from "@/db/schema";
 import { authenticateApiRequest } from "@/lib/api-auth";
+import { resolvePostVideoConfig } from "@/lib/video-production";
 
 function hasValidCronSecret(request: NextRequest): boolean {
   const cronSecret = process.env.CRON_SECRET?.trim();
@@ -31,7 +32,19 @@ export async function GET(
     return NextResponse.json({ error: "Social post not found." }, { status: 404 });
   }
 
-  return NextResponse.json({ post });
+  const [project] = await db
+    .select({ metadata: projects.metadata })
+    .from(projects)
+    .where(eq(projects.id, post.projectId))
+    .limit(1);
+
+  const resolvedVideoConfig = resolvePostVideoConfig(
+    project?.metadata,
+    post.id,
+    post.platform
+  );
+
+  return NextResponse.json({ post, resolvedVideoConfig });
 }
 
 export async function PATCH(

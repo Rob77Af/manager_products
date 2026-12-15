@@ -499,3 +499,26 @@ export async function generateVideoKitFromBlog(input: {
     },
   };
 }
+
+/** Re-synthesizes narration audio for edited subtitle/script text without regenerating the script. */
+export async function resynthesizeVideoNarration(input: {
+  narrationText: string;
+  reporterGender: "male" | "female";
+}): Promise<{
+  audioDataUrl: string;
+  reporterName: string;
+  reporterGender: "male" | "female";
+  telemetry: AiUsageTelemetry;
+}> {
+  const reporter = TS1_REPORTERS[input.reporterGender];
+  const cleanNarration = sanitizeEditorialText(input.narrationText);
+  const apiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
+  const result = await synthesizeNarrationTts(cleanNarration, apiKey, reporter);
+
+  return {
+    audioDataUrl: result.audioDataUrl,
+    reporterName: reporter.name,
+    reporterGender: reporter.id,
+    telemetry: result.telemetry,
+  };
+}
