@@ -13,6 +13,7 @@ import { getDb, isDatabaseConfigured } from "@/db";
 import { auditLogs, projects } from "@/db/schema";
 import { getActiveProjectContext } from "@/lib/active-project";
 import { formatTokenCount, getWeeklyAiSummary } from "@/lib/ai-metrics";
+import { AiProvidersTable } from "@/components/layout/ai-providers-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -241,6 +242,8 @@ export default async function LogsPage() {
             })}
           </div>
         </div>
+
+        <AiProvidersTable providers={aiSummary.perProvider} />
 
         <div className="overflow-x-auto border border-zinc-800 bg-zinc-900/30">
           <table className="w-full text-left text-sm">

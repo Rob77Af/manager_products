@@ -2,13 +2,24 @@
 
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, CheckCircle2, Image as ImageIcon, Target, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Image as ImageIcon,
+  Images,
+  Target,
+  X,
+} from "lucide-react";
 import GraphicStyleWorkbench from "@/components/studio/graphic-style-workbench";
 import { StudioImageQueue, type PendingImageNeed } from "@/components/studio/studio-image-queue";
 import { QuickAiLinks } from "@/components/studio/quick-ai-links";
 import { WikimediaSearchPanel } from "@/components/studio/wikimedia-search-panel";
+import { BrandMockupExporter } from "@/components/studio/brand-mockup-exporter";
 import { compressDataUrlForAspect } from "@/lib/media/image-utils";
+import type { ProjectGalleryItem } from "@/lib/project-gallery";
 import { updateBlogCoverImageAction } from "@/app/actions/blog";
+import { addProjectGalleryImageAction } from "@/app/actions/gallery";
 import { updateSceneImageAction } from "@/app/actions/social";
 
 function pickNextPendingItem(
@@ -42,26 +53,35 @@ function pickNextPendingItem(
 }
 
 export function GraphicStudioWorkspace({
+  projectId,
   projectName,
   initialItems,
   initialFocusId,
+  galleryItems = [],
+  initialStageImage,
 }: {
+  projectId?: string;
   projectName?: string;
   initialItems: PendingImageNeed[];
   initialFocusId?: string;
+  galleryItems?: ProjectGalleryItem[];
+  initialStageImage?: string;
 }) {
   const [items, setItems] = useState<PendingImageNeed[]>(initialItems);
   const itemsRef = useRef<PendingImageNeed[]>(initialItems);
   itemsRef.current = items;
 
   const [selectedItem, setSelectedItem] = useState<PendingImageNeed | null>(() => {
+    if (initialStageImage) return null;
     if (initialFocusId) {
       const focused = initialItems.find((it) => it.id === initialFocusId);
       if (focused) return focused;
     }
     return initialItems[0] ?? null;
   });
-  const [stageImage, setStageImage] = useState<string | undefined>(undefined);
+  const [stageImage, setStageImage] = useState<string | undefined>(initialStageImage);
+  const [saveToGalleryMode, setSaveToGalleryMode] = useState(false);
+  const [galleryPickerOpen, setGalleryPickerOpen] = useState(false);
   const [notice, setNotice] = useState<{
     text: string;
     destinationHref?: string;
@@ -82,6 +102,35 @@ export function GraphicStudioWorkspace({
   }
 
   async function handleExportFromWorkbench(exportedDataUrl: string) {
+    if (!selectedItem && saveToGalleryMode && projectId) {
+      setError(null);
+      setNotice(null);
+      try {
+        const compressed = await compressDataUrlForAspect(exportedDataUrl, "16:9");
+        startTransition(async () => {
+          const res = await addProjectGalleryImageAction({
+            projectId,
+            label: `Estúdio ${new Date().toLocaleDateString("pt-BR")}`,
+            imageUrl: compressed,
+            aspectRatio: "16:9",
+            tags: "studio",
+          });
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
+          setNotice({
+            text: "Imagem salva na Galeria do Projeto!",
+            destinationHref: "/gallery",
+            destinationLabel: "Abrir Galeria",
+          });
+        });
+      } catch {
+        setError("Não foi possível salvar a imagem na galeria.");
+      }
+      return;
+    }
+
     const currentItem = selectedItem;
     if (!currentItem) return;
     setError(null);
@@ -151,6 +200,41 @@ export function GraphicStudioWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {galleryItems.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setGalleryPickerOpen((v) => !v)}
+              className={`inline-flex items-center gap-1 border px-2.5 py-1.5 text-xs cursor-pointer ${
+                galleryPickerOpen
+                  ? "border-indigo-500/60 bg-indigo-500/20 text-indigo-200"
+                  : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
+              }`}
+            >
+              <Images className="h-3 w-3" />
+              Galeria ({galleryItems.length})
+            </button>
+          )}
+          {projectId && !selectedItem && (
+            <button
+              type="button"
+              onClick={() => setSaveToGalleryMode((v) => !v)}
+              className={`inline-flex items-center gap-1 border px-2.5 py-1.5 text-xs cursor-pointer ${
+                saveToGalleryMode
+                  ? "border-amber-500/60 bg-amber-500/20 text-amber-200"
+                  : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
+              }`}
+              title="Alterna o botão de exportação para salvar direto na Galeria do Projeto"
+            >
+              {saveToGalleryMode ? "Destino: Galeria" : "Salvar na Galeria"}
+            </button>
+          )}
+          <Link
+            href="/gallery"
+            className="inline-flex items-center gap-1 border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
+          >
+            <Images className="h-3 w-3" />
+            Abrir Galeria
+          </Link>
           <Link
             href="/blog"
             className="inline-flex items-center gap-1 border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
@@ -211,6 +295,54 @@ export function GraphicStudioWorkspace({
         </div>
       )}
 
+      {galleryPickerOpen && galleryItems.length > 0 && (
+        <section className="border border-indigo-500/30 bg-zinc-900/70 p-3 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
+              <Images className="h-4 w-4 text-indigo-400" />
+              Reaproveitar da Galeria do Projeto
+            </span>
+            <button
+              type="button"
+              onClick={() => setGalleryPickerOpen(false)}
+              className="text-xs text-zinc-400 hover:text-zinc-200 cursor-pointer"
+            >
+              Fechar
+            </button>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2 max-h-52 overflow-y-auto pr-1">
+            {galleryItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setStageImage(item.imageUrl);
+                  setGalleryPickerOpen(false);
+                  setNotice({
+                    text: `Imagem "${item.label}" carregada da Galeria para o palco!`,
+                  });
+                }}
+                className="group border border-zinc-800 bg-zinc-950 overflow-hidden text-left hover:border-indigo-400 cursor-pointer"
+                title={`Carregar "${item.label}" no Estúdio`}
+              >
+                <div className="aspect-video w-full bg-black overflow-hidden">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={item.imageUrl}
+                    alt={item.label}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                  />
+                </div>
+                <div className="p-1.5">
+                  <p className="text-[10px] text-zinc-200 truncate">{item.label}</p>
+                  <p className="text-[9px] text-zinc-500">{item.sourceLabel}</p>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       <WikimediaSearchPanel
         defaultQuery={selectedItem?.searchQuery || "Formula 1 car"}
         aspectRatio={selectedItem?.aspectRatio || "16:9"}
@@ -244,7 +376,7 @@ export function GraphicStudioWorkspace({
       <GraphicStyleWorkbench
         initialImage={stageImage}
         defaultAspectRatio={selectedItem?.aspectRatio}
-        skipDownload={Boolean(selectedItem)}
+        skipDownload={Boolean(selectedItem) || saveToGalleryMode}
         exportButtonLabel={
           selectedItem
             ? isPending
@@ -252,16 +384,26 @@ export function GraphicStudioWorkspace({
               : selectedItem.targetType === "blog"
                 ? "Salvar no Blog"
                 : "Salvar na Cena"
-            : undefined
+            : saveToGalleryMode
+              ? isPending
+                ? "Salvando..."
+                : "Salvar na Galeria"
+              : undefined
         }
         onExportImage={
-          selectedItem
+          selectedItem || saveToGalleryMode
             ? (dataUrl) => {
                 void handleExportFromWorkbench(dataUrl);
               }
             : undefined
         }
         className="!min-h-[78vh] lg:!h-[calc(100vh-170px)] border border-zinc-800 overflow-hidden"
+      />
+
+      <BrandMockupExporter
+        projectName={projectName}
+        stageImage={stageImage}
+        galleryItems={galleryItems}
       />
     </div>
   );

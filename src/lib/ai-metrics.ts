@@ -10,7 +10,34 @@ export type AiFeatureId =
   | "video_kit_tts"
   | "ai_chat";
 
-export type AiProviderId = "gemini" | "openrouter" | "pollinations" | "deterministic";
+export type AiProviderId = "gemini" | "openrouter" | "nvidia" | "pollinations" | "deterministic";
+
+export type AiProviderHealthStatus =
+  | "active"
+  | "rate_limited"
+  | "degraded"
+  | "standby"
+  | "unconfigured";
+
+export interface AiProviderStatusRow {
+  provider: AiProviderId;
+  label: string;
+  role: string;
+  envVarHint: string;
+  configured: boolean;
+  status: AiProviderHealthStatus;
+  models: string[];
+  calls: number;
+  totalTokens: number;
+  ttsChars: number;
+  avgLatencyMs: number;
+  errorCount: number;
+  rateLimitCount: number;
+  fallbackCount: number;
+  lastHttpStatus: number | null;
+  lastErrorCode: string | null;
+  lastUsedAt: string | null;
+}
 
 export type AiAlertLevel = "ok" | "warning" | "critical";
 
@@ -79,6 +106,7 @@ export interface WeeklyAiSummary {
   fallbackRateToday: number;
   alert: AiConsumptionAlert;
   perFeature: AiFeatureBreakdown[];
+  perProvider: AiProviderStatusRow[];
   dailySeries: DailyTokenPoint[];
 }
 
@@ -97,6 +125,64 @@ const ALL_FEATURES: AiFeatureId[] = [
   "video_kit_tts",
   "ai_chat",
 ];
+
+const ALL_PROVIDERS: AiProviderId[] = [
+  "gemini",
+  "openrouter",
+  "nvidia",
+  "pollinations",
+  "deterministic",
+];
+
+const AI_PROVIDER_META: Record<
+  AiProviderId,
+  { label: string; role: string; envVarHint: string; defaultModels: string[] }
+> = {
+  gemini: {
+    label: "Google Gemini",
+    role: "Blog, Clipping, Roteiro & TTS",
+    envVarHint: "GEMINI_API_KEY",
+    defaultModels: ["gemini-2.5-flash", "gemini-2.5-flash-preview-tts"],
+  },
+  openrouter: {
+    label: "OpenRouter",
+    role: "Chat IA & Modelos Gratuitos",
+    envVarHint: "OPENROUTER_API_KEY",
+    defaultModels: ["recursive/flint-v1.0:free"],
+  },
+  nvidia: {
+    label: "NVIDIA NIM",
+    role: "Chat IA (GLM / Kimi)",
+    envVarHint: "NVIDIA_API_KEY",
+    defaultModels: ["z-ai/glm-5.3-flash", "moonshotai/kimi-k2.6"],
+  },
+  pollinations: {
+    label: "Pollinations",
+    role: "Chat & Mídia (Sem Chave)",
+    envVarHint: "Público / Sem chave",
+    defaultModels: ["openai", "flux"],
+  },
+  deterministic: {
+    label: "Motor Determinístico",
+    role: "Fallback Local (Zero Token)",
+    envVarHint: "Interno",
+    defaultModels: ["rule-based-v1"],
+  },
+};
+
+function isProviderConfigured(provider: AiProviderId): boolean {
+  switch (provider) {
+    case "gemini":
+      return Boolean(process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim());
+    case "openrouter":
+      return Boolean(process.env.OPENROUTER_API_KEY?.trim());
+    case "nvidia":
+      return Boolean(process.env.NVIDIA_API_KEY?.trim());
+    case "pollinations":
+    case "deterministic":
+      return true;
+  }
+}
 
 const DEFAULT_WEEKLY_TOKEN_BUDGET = 500_000;
 const BRT_FORMATTER = new Intl.DateTimeFormat("en-CA", {
@@ -251,6 +337,39 @@ export function summarizeAiUsageLogs(
     }
   >();
 
+  const providerStats = new Map<
+    AiProviderId,
+    {
+      calls: number;
+      fallbackCount: number;
+      errorCount: number;
+      rateLimitCount: number;
+      totalTokens: number;
+      ttsChars: number;
+      latencySum: number;
+      models: Set<string>;
+      lastHttpStatus: number | null;
+      lastErrorCode: string | null;
+      lastUsedAtMs: number | null;
+    }
+  >();
+
+  for (const provider of ALL_PROVIDERS) {
+    providerStats.set(provider, {
+      calls: 0,
+      fallbackCount: 0,
+      errorCount: 0,
+      rateLimitCount: 0,
+      totalTokens: 0,
+      ttsChars: 0,
+      latencySum: 0,
+      models: new Set<string>(),
+      lastHttpStatus: null,
+      lastErrorCode: null,
+      lastUsedAtMs: null,
+    });
+  }
+
   for (const feature of ALL_FEATURES) {
     featureStats.set(feature, {
       calls: 0,
@@ -322,6 +441,29 @@ export function summarizeAiUsageLogs(
       stat.totalTokens += totalTokens;
       stat.ttsChars += ttsChars;
       stat.latencySum += latencyMs;
+
+      const rawProvider = String(payload.provider ?? "").toLowerCase();
+      const provider: AiProviderId = ALL_PROVIDERS.includes(rawProvider as AiProviderId)
+        ? (rawProvider as AiProviderId)
+        : "deterministic";
+      const pStat = providerStats.get(provider)!;
+      pStat.calls += 1;
+      if (usedFallback) pStat.fallbackCount += 1;
+      if (isError) pStat.errorCount += 1;
+      if (isRateLimit) pStat.rateLimitCount += 1;
+      pStat.totalTokens += totalTokens;
+      pStat.ttsChars += ttsChars;
+      pStat.latencySum += latencyMs;
+
+      const modelName = typeof payload.model === "string" ? payload.model.trim() : "";
+      if (modelName) pStat.models.add(modelName);
+
+      const createdMs = createdDate.getTime();
+      if (pStat.lastUsedAtMs === null || createdMs >= pStat.lastUsedAtMs) {
+        pStat.lastUsedAtMs = createdMs;
+        pStat.lastHttpStatus = httpStatus;
+        pStat.lastErrorCode = typeof payload.errorCode === "string" ? payload.errorCode : null;
+      }
     }
   }
 
@@ -387,6 +529,46 @@ export function summarizeAiUsageLogs(
     };
   }).sort((a, b) => b.totalTokens - a.totalTokens || b.calls - a.calls);
 
+  const perProvider: AiProviderStatusRow[] = ALL_PROVIDERS.map((provider) => {
+    const meta = AI_PROVIDER_META[provider];
+    const stat = providerStats.get(provider)!;
+    const configured = isProviderConfigured(provider);
+
+    let status: AiProviderHealthStatus = "standby";
+    if (!configured) {
+      status = "unconfigured";
+    } else if (stat.rateLimitCount > 0 || stat.lastHttpStatus === 429) {
+      status = "rate_limited";
+    } else if (
+      stat.errorCount > 0 ||
+      (stat.lastHttpStatus !== null && stat.lastHttpStatus >= 400)
+    ) {
+      status = "degraded";
+    } else if (stat.calls > 0) {
+      status = "active";
+    }
+
+    return {
+      provider,
+      label: meta.label,
+      role: meta.role,
+      envVarHint: meta.envVarHint,
+      configured,
+      status,
+      models: stat.models.size > 0 ? Array.from(stat.models) : meta.defaultModels,
+      calls: stat.calls,
+      totalTokens: stat.totalTokens,
+      ttsChars: stat.ttsChars,
+      avgLatencyMs: stat.calls > 0 ? Math.round(stat.latencySum / stat.calls) : 0,
+      errorCount: stat.errorCount,
+      rateLimitCount: stat.rateLimitCount,
+      fallbackCount: stat.fallbackCount,
+      lastHttpStatus: stat.lastHttpStatus,
+      lastErrorCode: stat.lastErrorCode,
+      lastUsedAt: stat.lastUsedAtMs ? new Date(stat.lastUsedAtMs).toISOString() : null,
+    };
+  });
+
   const dailySeries: DailyTokenPoint[] = weekKeysList.map((date) => {
     const entry = dayTotals.get(date);
     return {
@@ -413,6 +595,7 @@ export function summarizeAiUsageLogs(
     fallbackRateToday: Number(fallbackRateToday.toFixed(1)),
     alert,
     perFeature,
+    perProvider,
     dailySeries,
   };
 }

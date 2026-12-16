@@ -32,6 +32,7 @@ import { getProjectQuickLinks } from "@/lib/project-links";
 import { getDailyLayoutConfig } from "@/lib/daily-layout";
 import { getEnabledModules, getProjectType } from "@/lib/project-modules";
 import { ProjectQuickLinks } from "@/components/projects/project-quick-links";
+import { AiProvidersTable } from "@/components/layout/ai-providers-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -445,6 +446,23 @@ export default async function OverviewPage() {
             </p>
           </Link>
         </div>
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
+            <Cpu className="h-4 w-4 text-indigo-400" />
+            Monitor de IAs &amp; Provedores
+          </h2>
+          <Link
+            href="/logs#ai-metrics"
+            className="text-xs text-indigo-400 hover:underline flex items-center gap-1"
+          >
+            Ver métricas detalhadas
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+        <AiProvidersTable providers={aiSummary.perProvider} compact />
       </section>
 
       <section className="space-y-3">
