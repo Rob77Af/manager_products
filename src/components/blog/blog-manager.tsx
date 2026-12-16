@@ -11,6 +11,7 @@ import {
   Film,
   Image as ImageIcon,
   Loader2,
+  Mic,
   Newspaper,
   Pencil,
   Plus,
@@ -18,6 +19,7 @@ import {
   Share2,
   Sparkles,
   Trash2,
+  Wand2,
   X,
 } from "lucide-react";
 import type { BlogPost, Project } from "@/db/schema";
@@ -34,6 +36,7 @@ import {
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import AiModelSwitcher from "@/components/ai-model-switcher/ai-modeli-swircher";
 
 interface BlogManagerProps {
   project: Project;
@@ -65,6 +68,7 @@ export function BlogManager({
   const [searchQuery, setSearchQuery] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [showAutomation, setShowAutomation] = useState(false);
+  const [showAiRewriter, setShowAiRewriter] = useState(false);
 
   const [viewMode, setViewMode] = useState<"edit" | "preview">("edit");
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
@@ -87,8 +91,36 @@ export function BlogManager({
     postId: string;
     type: "video" | "social" | "publish" | "delete";
     title?: string;
+    voiceLabel?: string;
   } | null>(null);
+  const [selectedReelVoice, setSelectedReelVoice] = useState<"male" | "female">("male");
+  const [voiceModalPost, setVoiceModalPost] = useState<BlogPost | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  function triggerVideoKitGeneration(post: BlogPost, voice: "male" | "female") {
+    const voiceLabel = voice === "male" ? "R.Valente" : "C.Mendes";
+    setVoiceModalPost(null);
+    setError(null);
+    setNotice(null);
+    setActiveAction({
+      postId: post.id,
+      type: "video",
+      title: post.title,
+      voiceLabel,
+    });
+    startTransition(async () => {
+      try {
+        const res = await generateVideoKitFromBlogAction(post.id, voice);
+        if (!res.ok) {
+          setError(res.error);
+        } else {
+          setNotice({ text: res.summary, showSocialLink: true });
+        }
+      } finally {
+        setActiveAction(null);
+      }
+    });
+  }
 
   const counts = {
     all: initialPosts.length,
@@ -127,6 +159,7 @@ export function BlogManager({
     setCoverImageUrl("");
     setStatus("draft");
     setViewMode("edit");
+    setShowAiRewriter(false);
     if (closeAfter) setShowForm(false);
   }
 
@@ -139,7 +172,7 @@ export function BlogManager({
     setShowForm(true);
   }
 
-  function loadPost(post: BlogPost, mode: "edit" | "preview" = "edit") {
+  function loadPost(post: BlogPost, mode: "edit" | "preview" = "edit", openAi = false) {
     setEditingId(post.id);
     setTitle(post.title);
     setSlug(post.slug);
@@ -150,6 +183,7 @@ export function BlogManager({
     setContentMd(post.contentMd);
     setStatus(post.status);
     setViewMode(mode);
+    setShowAiRewriter(openAi);
     setShowForm(true);
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -301,7 +335,7 @@ export function BlogManager({
           <Loader2 className="h-4 w-4 animate-spin text-amber-400 shrink-0" />
           <span>
             {activeAction.type === "video"
-              ? `Em andamento: gerando Video Kit 9:16 (roteiro + narração TTS + legendas) para "${activeAction.title ?? "matéria"}"...`
+              ? `Em andamento: gerando Video Kit 9:16 (roteiro + narração ${activeAction.voiceLabel ?? ""} + legendas) para "${activeAction.title ?? "matéria"}"...`
               : `Em andamento: gerando Social Pack (TikTok, Instagram e X) para "${activeAction.title ?? "matéria"}"...`}
           </span>
         </div>
@@ -441,7 +475,19 @@ export function BlogManager({
                 </>
               )}
             </h2>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAiRewriter((v) => !v)}
+                className={`border px-2.5 py-1 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  showAiRewriter
+                    ? "border-indigo-500/60 bg-indigo-500/20 text-indigo-200"
+                    : "border-indigo-500/30 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20"
+                }`}
+              >
+                <Wand2 className="h-3.5 w-3.5" />
+                {showAiRewriter ? "Ocultar IA" : "Reescrever com IA"}
+              </button>
               <div className="inline-flex border border-zinc-800 bg-zinc-950 p-0.5 text-xs">
                 <button
                   type="button"
@@ -541,6 +587,22 @@ export function BlogManager({
             onChange={(e) => setCoverImageUrl(e.target.value)}
             className="w-full border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
           />
+
+          {showAiRewriter && (
+            <AiModelSwitcher
+              endpoint="/api/chat"
+              mode="blog-rewrite"
+              blogContext={{ title, deck, contentMd }}
+              onApplyContent={(rewritten) => {
+                setContentMd(rewritten);
+                setViewMode("edit");
+                setNotice({
+                  text: "Conteúdo reescrito aplicado no editor. Revise e salve as alterações.",
+                });
+              }}
+              onClose={() => setShowAiRewriter(false)}
+            />
+          )}
 
           {viewMode === "preview" ? (
             <article className="border border-zinc-800 bg-zinc-950/90 p-6 sm:p-8 space-y-4 max-w-3xl">
@@ -759,6 +821,16 @@ export function BlogManager({
                       Editar
                     </button>
 
+                    <button
+                      type="button"
+                      onClick={() => loadPost(post, "edit", true)}
+                      className="border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1.5 text-xs font-medium text-indigo-300 hover:bg-indigo-500/20 inline-flex items-center gap-1 cursor-pointer"
+                      title="Abrir editor com assistente de reescrita IA (modelos gratuitos)"
+                    >
+                      <Wand2 className="h-3.5 w-3.5" />
+                      Reescrever IA
+                    </button>
+
                     {studioEnabled && (
                       <Link
                         href={`/graphic-studio?focus=blog-${post.id}`}
@@ -786,33 +858,13 @@ export function BlogManager({
                               <button
                                 type="button"
                                 disabled={isPending || Boolean(activeAction)}
-                                onClick={() => {
-                                  setError(null);
-                                  setNotice(null);
-                                  setActiveAction({
-                                    postId: post.id,
-                                    type: "video",
-                                    title: post.title,
-                                  });
-                                  startTransition(async () => {
-                                    try {
-                                      const res = await generateVideoKitFromBlogAction(post.id);
-                                      if (!res.ok) {
-                                        setError(res.error);
-                                      } else {
-                                        setNotice({ text: res.summary, showSocialLink: true });
-                                      }
-                                    } finally {
-                                      setActiveAction(null);
-                                    }
-                                  });
-                                }}
+                                onClick={() => setVoiceModalPost(post)}
                                 className={`border px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed ${
                                   isGeneratingVideo
                                     ? "border-amber-400 bg-amber-500/25 text-amber-200"
                                     : "border-amber-500/30 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 disabled:opacity-50"
                                 }`}
-                                title="Gerar Video Kit 9:16 (roteiro cena-a-cena + áudio TTS + legendas SRT)"
+                                title="Escolher voz (R.Valente ou C.Mendes) e gerar Video Kit 9:16"
                               >
                                 {isGeneratingVideo ? (
                                   <>
@@ -935,6 +987,103 @@ export function BlogManager({
           </div>
         )}
       </section>
+
+      {voiceModalPost && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+          <div className="w-full max-w-md border border-zinc-800 bg-zinc-950 p-5 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                  <Mic className="h-3.5 w-3.5" />
+                  Narração do Vídeo / Reel (9:16)
+                </p>
+                <h3 className="text-base font-bold text-zinc-100 mt-1">
+                  Escolha a voz antes de criar o vídeo
+                </h3>
+                <p className="text-xs text-zinc-400 mt-1 line-clamp-2">
+                  Matéria: {voiceModalPost.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVoiceModalPost(null)}
+                className="text-zinc-400 hover:text-zinc-200 p-1 cursor-pointer"
+                aria-label="Fechar seleção de voz"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {(
+                [
+                  {
+                    id: "male" as const,
+                    name: "R.Valente",
+                    role: "Âncora de Pitwall",
+                    desc: "Voz masculina grave e analítica (Charon)",
+                  },
+                  {
+                    id: "female" as const,
+                    name: "C.Mendes",
+                    role: "Correspondente de Paddock",
+                    desc: "Voz feminina ágil e energética (Aoede)",
+                  },
+                ] as const
+              ).map((voice) => {
+                const active = selectedReelVoice === voice.id;
+                return (
+                  <button
+                    key={voice.id}
+                    type="button"
+                    onClick={() => setSelectedReelVoice(voice.id)}
+                    className={`border p-3 text-left transition-colors cursor-pointer ${
+                      active
+                        ? "border-amber-400 bg-amber-500/15"
+                        : "border-zinc-800 bg-zinc-900/60 hover:border-zinc-700"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-zinc-100">{voice.name}</span>
+                      <span
+                        className={`text-[10px] font-semibold uppercase px-1.5 py-0.5 ${
+                          active
+                            ? "bg-amber-400 text-black"
+                            : "bg-zinc-800 text-zinc-400"
+                        }`}
+                      >
+                        {active ? "Selecionada" : voice.id === "male" ? "Masc" : "Fem"}
+                      </span>
+                    </div>
+                    <p className="text-[11px] font-medium text-amber-300/90 mt-1">
+                      {voice.role}
+                    </p>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">{voice.desc}</p>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setVoiceModalPost(null)}
+                className="border border-zinc-700 px-3.5 py-2 text-xs text-zinc-300 hover:bg-zinc-800 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerVideoKitGeneration(voiceModalPost, selectedReelVoice)}
+                className="inline-flex items-center gap-1.5 bg-amber-500 px-4 py-2 text-xs font-bold text-black hover:bg-amber-400 cursor-pointer"
+              >
+                <Film className="h-3.5 w-3.5" />
+                Gerar Vídeo com {selectedReelVoice === "male" ? "R.Valente" : "C.Mendes"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

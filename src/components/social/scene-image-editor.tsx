@@ -5,13 +5,18 @@ import Link from "next/link";
 import { Image as ImageIcon, ImagePlus, Pencil, Search, Upload, X } from "lucide-react";
 import { updateSceneImageAction } from "@/app/actions/social";
 import GraphicStyleWorkbench from "@/components/studio/graphic-style-workbench";
-import { buildGoogleImageSearchUrl, compressDataUrlForAspect } from "@/lib/media/image-utils";
+import {
+  buildEnglishImageSearchQuery,
+  buildGoogleImageSearchUrl,
+  compressDataUrlForAspect,
+} from "@/lib/media/image-utils";
 
 interface Scene {
   startSec: number;
   endSec: number;
   narration: string;
   visualPrompt: string;
+  imageSearchQuery?: string;
   onScreenText: string;
   imageDataUrl?: string;
 }
@@ -125,7 +130,11 @@ function SceneRow({
             )}
             <a
               href={buildGoogleImageSearchUrl(
-                `${scene.onScreenText || scene.narration.slice(0, 70)} Formula 1 F1`,
+                buildEnglishImageSearchQuery({
+                  imageSearchQuery: scene.imageSearchQuery,
+                  visualPrompt: scene.visualPrompt,
+                  title: scene.onScreenText || scene.narration.slice(0, 70),
+                }),
                 "9:16"
               )}
               target="_blank"

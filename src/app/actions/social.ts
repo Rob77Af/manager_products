@@ -334,7 +334,10 @@ export async function generateSocialPackFromBlogAction(blogPostId: string) {
   return { ok: true as const, summary: "Social Pack criado (TikTok/Shorts, Instagram e X) em /social!" };
 }
 
-export async function generateVideoKitFromBlogAction(blogPostId: string) {
+export async function generateVideoKitFromBlogAction(
+  blogPostId: string,
+  preferredVoice?: "male" | "female"
+) {
   if (!isDatabaseConfigured()) {
     return { ok: false as const, error: "DATABASE_URL não configurada." };
   }
@@ -350,12 +353,17 @@ export async function generateVideoKitFromBlogAction(blogPostId: string) {
     return { ok: false as const, error: "Matéria não encontrada." };
   }
 
-  const existingSocial = await db
-    .select({ id: socialPosts.id, audioDataUrl: socialPosts.audioDataUrl })
-    .from(socialPosts)
-    .where(eq(socialPosts.projectId, post.projectId));
-  const videoKitCount = existingSocial.filter((s) => Boolean(s.audioDataUrl)).length;
-  const reporterGender: "male" | "female" = videoKitCount % 2 === 0 ? "male" : "female";
+  let reporterGender: "male" | "female";
+  if (preferredVoice === "male" || preferredVoice === "female") {
+    reporterGender = preferredVoice;
+  } else {
+    const existingSocial = await db
+      .select({ id: socialPosts.id, audioDataUrl: socialPosts.audioDataUrl })
+      .from(socialPosts)
+      .where(eq(socialPosts.projectId, post.projectId));
+    const videoKitCount = existingSocial.filter((s) => Boolean(s.audioDataUrl)).length;
+    reporterGender = videoKitCount % 2 === 0 ? "male" : "female";
+  }
 
   const kit = await generateVideoKitFromBlog({
     title: post.title,
@@ -388,6 +396,8 @@ export async function generateVideoKitFromBlogAction(blogPostId: string) {
       payload: {
         blogPostId: post.id,
         scenesCount: kit.scenes.length,
+        reporterName: kit.reporterName,
+        reporterGender: kit.reporterGender,
         usedAi: kit.usedAi,
         usedTts: kit.usedTts,
       },
@@ -411,7 +421,7 @@ export async function generateVideoKitFromBlogAction(blogPostId: string) {
   revalidatePath("/social");
   return {
     ok: true as const,
-    summary: `Video Kit 9:16 criado em /social (${kit.scenes.length} cenas${kit.usedTts ? " + áudio TTS PT-BR" : ""})!`,
+    summary: `Video Kit 9:16 (${kit.reporterName}) criado em /social (${kit.scenes.length} cenas${kit.usedTts ? " + áudio TTS PT-BR" : ""})!`,
   };
 }
 

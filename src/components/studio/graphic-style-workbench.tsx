@@ -3,7 +3,11 @@
 import React, { useState, useEffect, useRef, useId, useMemo } from 'react';
 
 export interface StyleConfig {
-  spotMode: 'none' | 'teal' | 'crimson' | 'gold' | 'fullcolor';
+  spotMode: 'none' | 'teal' | 'crimson' | 'gold' | 'dual-recolor' | 'fullcolor';
+  recolorCarHex?: string;
+  recolorLampHex?: string;
+  recolorCarEnabled?: boolean;
+  recolorLampEnabled?: boolean;
   colorPreset?:
     | 'vectorduotone'
     | 'celcartoon'
@@ -63,6 +67,30 @@ export interface GraphicStyleWorkbenchProps {
 }
 
 export const CURATED_PRESETS: CuratedPreset[] = [
+  {
+    id: 'ts1-noir-recolor',
+    name: 'TS1 Noir Recolor (Carro + Luz)',
+    desc: 'Pitwall Noir P&B + troca independente de cor do carro e das lâmpadas',
+    badgeColor: '#F5C518',
+    config: {
+      spotMode: 'dual-recolor',
+      recolorCarHex: '#F5C518',
+      recolorLampHex: '#DCEEFF',
+      recolorCarEnabled: true,
+      recolorLampEnabled: true,
+      slope: 2.55,
+      intercept: -0.42,
+      posterize: 1,
+      simplify: 0,
+      inkOutline: 0,
+      grain: 0.12,
+      freq: 0.72,
+      edge: 0.3,
+      vignette: 0.72,
+      cssContrast: 124,
+      overlayEffect: 'none',
+    },
+  },
   {
     id: 'fm-teal',
     name: 'Frank Miller (Teal Spot)',
@@ -417,6 +445,19 @@ function getEdgeKernel(strength: number) {
   const center = (1 + 4 * strength).toFixed(2);
   const side = (-strength).toFixed(2);
   return `0 ${side} 0  ${side} ${center} ${side}  0 ${side} 0`;
+}
+
+const DUAL_CAR_ALPHA_ROW = '2.90 -1.45 -1.45 -0.20 0';
+const DUAL_LAMP_ALPHA_ROW = '-2.90 1.45 1.45 -0.20 0';
+const ZERO_ALPHA_ROW = '0 0 0 0 0';
+
+function buildChannelTintMatrix(hex: string, sourceChannel: 'red' | 'cyan'): string {
+  const { r, g, b } = hexToRgbNorm(hex);
+  const [w0, w1, w2] = sourceChannel === 'red' ? [0.55, 0.30, 0.15] : [0.15, 0.45, 0.40];
+  const boost = 1.38;
+  const row = (target: number) =>
+    `${(w0 * target * boost).toFixed(3)} ${(w1 * target * boost).toFixed(3)} ${(w2 * target * boost).toFixed(3)} 0 0`;
+  return `${row(r)}  ${row(g)}  ${row(b)}  0 0 0 1 0`;
 }
 
 function getSpotAlphaRow(mode: StyleConfig['spotMode']) {
@@ -971,12 +1012,21 @@ export default function GraphicStyleWorkbench({
       <feColorMatrix type="matrix" in="noise" result="soft-noise" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 ${config.grain.toFixed(2)} 0" />
       <feBlend mode="multiply" in="${config.posterize > 1 ? 'posterized' : config.spotMode === 'fullcolor' ? 'shifted' : 'base-tone'}" in2="soft-noise" result="textured" />
       ${
-        config.spotMode !== 'none' && config.spotMode !== 'fullcolor'
-          ? `<feColorMatrix type="matrix" in="edged" result="spot-mask" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${spotRow}" />
+        config.spotMode === 'dual-recolor'
+          ? `<feColorMatrix type="matrix" in="edged" result="dual-car-mask" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${config.recolorCarEnabled !== false ? DUAL_CAR_ALPHA_ROW : ZERO_ALPHA_ROW}" />
+      <feColorMatrix type="matrix" in="edged" result="dual-car-tinted" values="${buildChannelTintMatrix(config.recolorCarHex || '#F5C518', 'red')}" />
+      <feComposite operator="in" in="dual-car-tinted" in2="dual-car-mask" result="dual-car-layer" />
+      <feBlend mode="normal" in="dual-car-layer" in2="textured" result="dual-car-composited" />
+      <feColorMatrix type="matrix" in="edged" result="dual-lamp-mask" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${config.recolorLampEnabled !== false ? DUAL_LAMP_ALPHA_ROW : ZERO_ALPHA_ROW}" />
+      <feColorMatrix type="matrix" in="edged" result="dual-lamp-tinted" values="${buildChannelTintMatrix(config.recolorLampHex || '#DCEEFF', 'cyan')}" />
+      <feComposite operator="in" in="dual-lamp-tinted" in2="dual-lamp-mask" result="dual-lamp-layer" />
+      <feBlend mode="normal" in="dual-lamp-layer" in2="dual-car-composited" result="composited" />`
+          : config.spotMode !== 'none' && config.spotMode !== 'fullcolor'
+            ? `<feColorMatrix type="matrix" in="edged" result="spot-mask" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${spotRow}" />
       <feColorMatrix type="saturate" values="1.45" in="edged" result="vivid" />
       <feComposite operator="in" in="vivid" in2="spot-mask" result="spot-color" />
       <feBlend mode="normal" in="spot-color" in2="textured" result="composited" />`
-          : ''
+            : ''
       }
       ${
         config.inkOutline > 0
@@ -1109,6 +1159,10 @@ ${cssSnippet}
       ...config,
       duotoneShadow: config.duotoneShadow || '#140826',
       duotoneHighlight: config.duotoneHighlight || '#f7a8c4',
+      recolorCarHex: config.recolorCarHex || '#F5C518',
+      recolorLampHex: config.recolorLampHex || '#DCEEFF',
+      recolorCarEnabled: config.recolorCarEnabled ?? true,
+      recolorLampEnabled: config.recolorLampEnabled ?? true,
     };
 
     const existingIdx = customPresets.findIndex(
@@ -1439,6 +1493,45 @@ ${cssSnippet}
             <feComposite operator="in" in="vivid-src" in2="spot-alpha-mask" result="isolated-spot" />
             <feBlend mode="normal" in="isolated-spot" in2="textured-base" result="composited-output" />
 
+            {/* Recolor Dual-Channel (Canal A: Carro Vermelho / Canal B: Lâmpadas Ciano) */}
+            <feColorMatrix
+              type="matrix"
+              in="edged"
+              result="dual-car-mask"
+              values={`0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${
+                config.spotMode === 'dual-recolor' && config.recolorCarEnabled !== false
+                  ? DUAL_CAR_ALPHA_ROW
+                  : ZERO_ALPHA_ROW
+              }`}
+            />
+            <feColorMatrix
+              type="matrix"
+              in="edged"
+              result="dual-car-tinted"
+              values={buildChannelTintMatrix(config.recolorCarHex || '#F5C518', 'red')}
+            />
+            <feComposite operator="in" in="dual-car-tinted" in2="dual-car-mask" result="dual-car-layer" />
+            <feBlend mode="normal" in="dual-car-layer" in2="composited-output" result="dual-car-composited" />
+
+            <feColorMatrix
+              type="matrix"
+              in="edged"
+              result="dual-lamp-mask"
+              values={`0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${
+                config.spotMode === 'dual-recolor' && config.recolorLampEnabled !== false
+                  ? DUAL_LAMP_ALPHA_ROW
+                  : ZERO_ALPHA_ROW
+              }`}
+            />
+            <feColorMatrix
+              type="matrix"
+              in="edged"
+              result="dual-lamp-tinted"
+              values={buildChannelTintMatrix(config.recolorLampHex || '#DCEEFF', 'cyan')}
+            />
+            <feComposite operator="in" in="dual-lamp-tinted" in2="dual-lamp-mask" result="dual-lamp-layer" />
+            <feBlend mode="normal" in="dual-lamp-layer" in2="dual-car-composited" result="dual-composited-output" />
+
             {/* Passe de Contorno Cartoon */}
             <feConvolveMatrix
               order={3}
@@ -1453,7 +1546,7 @@ ${cssSnippet}
             </feComponentTransfer>
             <feFlood floodColor="#08080a" floodOpacity={1} result="ink-black" />
             <feComposite operator="in" in="ink-black" in2="ink-mask" result="ink-lines" />
-            <feBlend mode="multiply" in="ink-lines" in2="composited-output" />
+            <feBlend mode="multiply" in="ink-lines" in2="dual-composited-output" />
           </filter>
         </defs>
       </svg>
@@ -2281,7 +2374,8 @@ ${cssSnippet}
                     { id: 'teal', label: 'Ciano / Teal' },
                     { id: 'crimson', label: 'Vermelho' },
                     { id: 'gold', label: 'Ouro' },
-                    { id: 'fullcolor', label: 'Paleta / Duotone', span: 'col-span-2' },
+                    { id: 'dual-recolor', label: 'Recolor 2 Canais' },
+                    { id: 'fullcolor', label: 'Paleta / Duotone' },
                   ] as const
                 ).map((m) => {
                   const active = config.spotMode === m.id;
@@ -2296,11 +2390,11 @@ ${cssSnippet}
                             m.id === 'fullcolor' && !config.colorPreset
                               ? 'vectorduotone'
                               : config.colorPreset,
+                          recolorCarHex: config.recolorCarHex || '#F5C518',
+                          recolorLampHex: config.recolorLampHex || '#DCEEFF',
                         })
                       }
                       className={`px-2 py-2 lg:py-1.5 rounded-lg border text-xs lg:text-[11px] transition ${
-                        'span' in m ? m.span : ''
-                      } ${
                         active
                           ? 'border-teal-500 bg-teal-950/40 font-semibold text-teal-300'
                           : 'border-[#27272a] bg-[#09090b] font-medium text-zinc-300 hover:border-zinc-500'
@@ -2386,6 +2480,158 @@ ${cssSnippet}
                 Dica: Você também pode arrastar a foto diretamente com o dedo no palco acima.
               </p>
             </div>
+
+            {/* Dual-Channel Noir Recolor Pickers (Canal A: Carro / Canal B: Lâmpadas) */}
+            {config.spotMode === 'dual-recolor' && (
+              <div
+                className={`rounded-lg bg-[#09090b] border border-amber-500/35 p-2.5 lg:p-2 space-y-2.5 ${
+                  mobileSheetTab === 'adjust' ? 'block' : 'hidden lg:block'
+                }`}
+              >
+                <div className="space-y-0.5">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-300 block">
+                    Recolorir Noir (Carro + Lâmpadas)
+                  </span>
+                  <p className="text-[10px] text-zinc-400 leading-snug">
+                    Ideal para imagens geradas no modo <strong className="text-zinc-200">Noir Recolorável (2 Canais)</strong>: fundo P&amp;B permanece noir.
+                  </p>
+                </div>
+
+                {/* Canal A: Carro (Vermelho Chave) */}
+                <div className="space-y-1.5 border-t border-zinc-800/80 pt-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={config.recolorCarEnabled !== false}
+                        onChange={(e) =>
+                          updateConfig({ recolorCarEnabled: e.target.checked })
+                        }
+                        className="accent-amber-400 w-3.5 h-3.5"
+                      />
+                      <span>Canal A · Carro</span>
+                    </label>
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <span className="text-[10px] font-mono text-zinc-400 uppercase">
+                        {config.recolorCarHex || '#F5C518'}
+                      </span>
+                      <input
+                        type="color"
+                        value={config.recolorCarHex || '#F5C518'}
+                        onChange={(e) =>
+                          updateConfig({
+                            recolorCarHex: e.target.value,
+                            recolorCarEnabled: true,
+                          })
+                        }
+                        className="w-5 h-5 rounded cursor-pointer bg-transparent border-0 p-0"
+                      />
+                    </label>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {[
+                      { label: 'TS1 Gold', hex: '#F5C518' },
+                      { label: 'Ferrari', hex: '#E8002D' },
+                      { label: 'Mercedes', hex: '#00D2BE' },
+                      { label: 'McLaren', hex: '#FF8000' },
+                      { label: 'Red Bull', hex: '#3671C6' },
+                      { label: 'Aston', hex: '#229971' },
+                      { label: 'Alpine', hex: '#FD4BC7' },
+                      { label: 'Williams', hex: '#005AFF' },
+                      { label: 'Prata', hex: '#D4D4D8' },
+                    ].map((sw) => (
+                      <button
+                        key={sw.label}
+                        type="button"
+                        onClick={() =>
+                          updateConfig({
+                            recolorCarHex: sw.hex,
+                            recolorCarEnabled: true,
+                          })
+                        }
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] cursor-pointer ${
+                          (config.recolorCarHex || '#F5C518').toUpperCase() === sw.hex &&
+                          config.recolorCarEnabled !== false
+                            ? 'border-amber-400 bg-amber-500/15 text-amber-200'
+                            : 'border-zinc-800 bg-[#121215] text-zinc-300 hover:border-zinc-600'
+                        }`}
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: sw.hex }}
+                        />
+                        {sw.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Canal B: Lâmpadas / Reflexos (Ciano Chave) */}
+                <div className="space-y-1.5 border-t border-zinc-800/80 pt-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={config.recolorLampEnabled !== false}
+                        onChange={(e) =>
+                          updateConfig({ recolorLampEnabled: e.target.checked })
+                        }
+                        className="accent-teal-400 w-3.5 h-3.5"
+                      />
+                      <span>Canal B · Lâmpadas</span>
+                    </label>
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <span className="text-[10px] font-mono text-zinc-400 uppercase">
+                        {config.recolorLampHex || '#DCEEFF'}
+                      </span>
+                      <input
+                        type="color"
+                        value={config.recolorLampHex || '#DCEEFF'}
+                        onChange={(e) =>
+                          updateConfig({
+                            recolorLampHex: e.target.value,
+                            recolorLampEnabled: true,
+                          })
+                        }
+                        className="w-5 h-5 rounded cursor-pointer bg-transparent border-0 p-0"
+                      />
+                    </label>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {[
+                      { label: 'Fluorescente', hex: '#DCEEFF' },
+                      { label: 'TS1 Gold', hex: '#F5C518' },
+                      { label: 'Sódio Laranja', hex: '#FF9424' },
+                      { label: 'Alerta', hex: '#E10600' },
+                      { label: 'Verde', hex: '#00A859' },
+                    ].map((sw) => (
+                      <button
+                        key={sw.label}
+                        type="button"
+                        onClick={() =>
+                          updateConfig({
+                            recolorLampHex: sw.hex,
+                            recolorLampEnabled: true,
+                          })
+                        }
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] cursor-pointer ${
+                          (config.recolorLampHex || '#DCEEFF').toUpperCase() === sw.hex &&
+                          config.recolorLampEnabled !== false
+                            ? 'border-teal-400 bg-teal-500/15 text-teal-200'
+                            : 'border-zinc-800 bg-[#121215] text-zinc-300 hover:border-zinc-600'
+                        }`}
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: sw.hex }}
+                        />
+                        {sw.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Duotone Color Pickers */}
             {config.spotMode === 'fullcolor' && config.colorPreset === 'vectorduotone' && (

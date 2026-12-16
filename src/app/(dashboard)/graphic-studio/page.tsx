@@ -1,8 +1,16 @@
 import { desc, eq } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { blogPosts, socialPosts } from "@/db/schema";
+import { blogPosts, curatedItems, socialPosts } from "@/db/schema";
 import { getActiveProjectContext } from "@/lib/active-project";
 import { isModuleEnabled } from "@/lib/project-modules";
+import {
+  buildEnglishImageSearchQuery,
+  buildEnglishVisualPrompt,
+} from "@/lib/media/image-utils";
+import {
+  collectProjectGalleryItems,
+  type ProjectGalleryItem,
+} from "@/lib/project-gallery";
 import { ModuleDisabledNotice } from "@/components/layout/module-disabled-notice";
 import type { OutputAspectRatio } from "@/components/studio/graphic-style-workbench";
 import type { PendingImageNeed } from "@/components/studio/studio-image-queue";
@@ -32,15 +40,19 @@ function resolveSocialAspect(platform: string, format: string): {
 export default async function GraphicStudioPage({
   searchParams,
 }: {
-  searchParams: Promise<{ focus?: string }>;
+  searchParams: Promise<{ focus?: string; galleryId?: string }>;
 }) {
-  const { focus } = await searchParams;
+  const { focus, galleryId } = await searchParams;
   const pendingItems: PendingImageNeed[] = [];
+  let activeProjectId: string | undefined;
   let activeProjectName: string | undefined;
+  let galleryItems: ProjectGalleryItem[] = [];
+  let initialStageImage: string | undefined;
 
   if (isDatabaseConfigured()) {
     const { activeProject } = await getActiveProjectContext();
     if (activeProject) {
+      activeProjectId = activeProject.id;
       activeProjectName = activeProject.name;
       if (!isModuleEnabled(activeProject.metadata, "graphic-studio")) {
         return (
@@ -54,14 +66,14 @@ export default async function GraphicStudioPage({
       const socialEnabled = isModuleEnabled(activeProject.metadata, "social");
       const scriptsEnabled = isModuleEnabled(activeProject.metadata, "scripts");
       const db = getDb();
-      const [posts, socials] = await Promise.all([
+      const [posts, socials, curations] = await Promise.all([
         blogEnabled
           ? db
               .select()
               .from(blogPosts)
               .where(eq(blogPosts.projectId, activeProject.id))
               .orderBy(desc(blogPosts.createdAt))
-              .limit(12)
+              .limit(20)
           : Promise.resolve([]),
         socialEnabled || scriptsEnabled
           ? db
@@ -69,11 +81,31 @@ export default async function GraphicStudioPage({
               .from(socialPosts)
               .where(eq(socialPosts.projectId, activeProject.id))
               .orderBy(desc(socialPosts.createdAt))
-              .limit(10)
+              .limit(20)
           : Promise.resolve([]),
+        db
+          .select()
+          .from(curatedItems)
+          .where(eq(curatedItems.projectId, activeProject.id))
+          .orderBy(desc(curatedItems.updatedAt))
+          .limit(20),
       ]);
 
-      for (const post of posts) {
+      galleryItems = collectProjectGalleryItems({
+        project: activeProject,
+        blogs: posts,
+        socials,
+        curations,
+      });
+
+      if (galleryId) {
+        const found = galleryItems.find((item) => item.id === galleryId);
+        if (found) {
+          initialStageImage = found.imageUrl;
+        }
+      }
+
+      for (const post of posts.slice(0, 12)) {
         if (!post.coverImageUrl || focus === `blog-${post.id}`) {
           pendingItems.push({
             id: `blog-${post.id}`,
@@ -83,13 +115,23 @@ export default async function GraphicStudioPage({
             platformLabel: "Blog",
             aspectRatio: "16:9",
             label: post.title,
-            prompt: `Editorial Formula 1 broadcast noir photography, horizontal 16:9, dark dramatic lighting, subtle gold accents, zero text: ${post.title}. ${post.deck}`.trim(),
-            searchQuery: `${post.title} Formula 1 F1 landscape photo`,
+            prompt: buildEnglishVisualPrompt({
+              primaryKeyword: post.primaryKeyword,
+              secondaryKeywords: post.secondaryKeywords,
+              title: post.title,
+              aspectRatio: "16:9",
+            }),
+            searchQuery: buildEnglishImageSearchQuery({
+              primaryKeyword: post.primaryKeyword,
+              secondaryKeywords: post.secondaryKeywords,
+              title: post.title,
+              isLandscape: true,
+            }),
           });
         }
       }
 
-      for (const social of socials) {
+      for (const social of socials.slice(0, 10)) {
         if (Array.isArray(social.scenesJson)) {
           const { aspectRatio, platformLabel } = resolveSocialAspect(
             social.platform,
@@ -107,8 +149,16 @@ export default async function GraphicStudioPage({
                 platformLabel,
                 aspectRatio,
                 label: `${social.title.slice(0, 42)} · Cena ${idx + 1}`,
-                prompt: scene.visualPrompt || scene.narration,
-                searchQuery: `${scene.onScreenText || scene.narration.slice(0, 60)} Formula 1 F1`,
+                prompt: buildEnglishVisualPrompt({
+                  visualPrompt: scene.visualPrompt,
+                  title: scene.onScreenText || scene.narration,
+                  aspectRatio,
+                }),
+                searchQuery: buildEnglishImageSearchQuery({
+                  imageSearchQuery: scene.imageSearchQuery,
+                  visualPrompt: scene.visualPrompt,
+                  title: scene.onScreenText || scene.narration.slice(0, 60),
+                }),
               });
             }
           });
@@ -119,9 +169,12 @@ export default async function GraphicStudioPage({
 
   return (
     <GraphicStudioWorkspace
+      projectId={activeProjectId}
       projectName={activeProjectName}
       initialItems={pendingItems.slice(0, 18)}
       initialFocusId={focus}
+      galleryItems={galleryItems.slice(0, 36)}
+      initialStageImage={initialStageImage}
     />
   );
 }

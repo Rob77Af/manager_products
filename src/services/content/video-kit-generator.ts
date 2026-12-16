@@ -1,11 +1,13 @@
 import { sanitizeEditorialText } from "./editorial-sanitizer";
 import { extractGeminiUsage, type AiUsageTelemetry } from "@/lib/ai-metrics";
+import { buildEnglishImageSearchQuery, buildEnglishVisualPrompt } from "@/lib/media/image-utils";
 
 export interface VideoScene {
   startSec: number;
   endSec: number;
   narration: string;
   visualPrompt: string;
+  imageSearchQuery?: string;
   onScreenText: string;
 }
 
@@ -339,6 +341,7 @@ export async function generateVideoKitFromBlog(input: {
       endSec: 4,
       narration: cleanTitle,
       visualPrompt: "Cinematic dark F1 pitwall broadcast shot, dramatic lighting, vertical 9:16",
+      imageSearchQuery: buildEnglishImageSearchQuery({ title: cleanTitle }),
       onScreenText: cleanTitle.slice(0, 80),
     },
     {
@@ -346,6 +349,7 @@ export async function generateVideoKitFromBlog(input: {
       endSec: 20,
       narration: cleanDeck || sanitizeEditorialText(input.contentMd.slice(0, 260)),
       visualPrompt: "Close-up Formula 1 telemetry screens and paddock garage, noir aesthetic, 9:16",
+      imageSearchQuery: buildEnglishImageSearchQuery({ title: `${cleanTitle} paddock garage` }),
       onScreenText: (cleanDeck || cleanTitle).slice(0, 90),
     },
     {
@@ -354,6 +358,7 @@ export async function generateVideoKitFromBlog(input: {
       narration:
         "Os detalhes completos, fontes oficiais e impactos na temporada já estão no ar no Strategic Daily do TS1.",
       visualPrompt: "Formula 1 car speeding down pit straight at dusk, gold accents, vertical 9:16",
+      imageSearchQuery: "Formula 1 race car track dusk",
       onScreenText: "Leia a matéria completa no Strategic Daily",
     },
   ];
@@ -385,7 +390,8 @@ export async function generateVideoKitFromBlog(input: {
         "- Formate QUALQUER nome de pessoa no padrão MAIÚSCULO INICIAL.SOBRENOME (ex.: A.NEWEY, M.VERSTAPPEN, L.HAMILTON, J.WHEATLEY).",
         `- O vídeo será apresentado pelo repórter oficial ${reporter.name} (${reporter.role}). Inclua uma assinatura curta natural no fechamento.`,
         "- Crie entre 4 e 5 cenas sequenciais somando entre 30 e 45 segundos.",
-        'Retorne JSON válido: {"caption": string, "hashtags": string[], "scenes": [{"startSec": number, "endSec": number, "narration": string, "visualPrompt": string, "onScreenText": string}]}',
+        "- OBRIGATÓRIO: os campos 'visualPrompt' e 'imageSearchQuery' DEVEM ser escritos EXCLUSIVAMENTE EM INGLÊS (English). 'visualPrompt' deve ser uma descrição visual detalhada em inglês para geração/busca de imagem 9:16 sem texto; 'imageSearchQuery' deve ter de 3 a 6 palavras-chave objetivas em inglês para busca em bancos de imagens (ex.: 'Formula 1 Ferrari pit stop').",
+        'Retorne JSON válido: {"caption": string, "hashtags": string[], "scenes": [{"startSec": number, "endSec": number, "narration": string, "visualPrompt": string, "imageSearchQuery": string, "onScreenText": string}]}',
         `Título: ${cleanTitle}`,
         `Deck: ${cleanDeck}`,
         `Matéria: ${sanitizeEditorialText(input.contentMd).slice(0, 2800)}`,
@@ -417,13 +423,26 @@ export async function generateVideoKitFromBlog(input: {
             scenes?: VideoScene[];
           };
           if (Array.isArray(parsed.scenes) && parsed.scenes.length >= 2) {
-            scenes = parsed.scenes.map((s) => ({
-              startSec: Number(s.startSec) || 0,
-              endSec: Number(s.endSec) || 8,
-              narration: sanitizeEditorialText(String(s.narration || "")),
-              visualPrompt: String(s.visualPrompt || "").trim(),
-              onScreenText: sanitizeEditorialText(String(s.onScreenText || "")),
-            }));
+            scenes = parsed.scenes.map((s) => {
+              const rawVisual = String(s.visualPrompt || "").trim();
+              const rawSearch = String(s.imageSearchQuery || "").trim();
+              return {
+                startSec: Number(s.startSec) || 0,
+                endSec: Number(s.endSec) || 8,
+                narration: sanitizeEditorialText(String(s.narration || "")),
+                visualPrompt: buildEnglishVisualPrompt({
+                  visualPrompt: rawVisual,
+                  title: cleanTitle,
+                  aspectRatio: "9:16",
+                }),
+                imageSearchQuery: buildEnglishImageSearchQuery({
+                  imageSearchQuery: rawSearch,
+                  visualPrompt: rawVisual,
+                  title: cleanTitle,
+                }),
+                onScreenText: sanitizeEditorialText(String(s.onScreenText || "")),
+              };
+            });
             usedAi = true;
           }
           if (parsed.caption) caption = sanitizeEditorialText(parsed.caption);

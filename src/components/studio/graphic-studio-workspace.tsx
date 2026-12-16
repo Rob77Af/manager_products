@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Image as ImageIcon,
   Images,
+  Sparkles,
   Target,
   X,
 } from "lucide-react";
@@ -82,6 +83,7 @@ export function GraphicStudioWorkspace({
   const [stageImage, setStageImage] = useState<string | undefined>(initialStageImage);
   const [saveToGalleryMode, setSaveToGalleryMode] = useState(false);
   const [galleryPickerOpen, setGalleryPickerOpen] = useState(false);
+  const [freePromptOpen, setFreePromptOpen] = useState(false);
   const [notice, setNotice] = useState<{
     text: string;
     destinationHref?: string;
@@ -228,6 +230,21 @@ export function GraphicStudioWorkspace({
               {saveToGalleryMode ? "Destino: Galeria" : "Salvar na Galeria"}
             </button>
           )}
+          {!selectedItem && (
+            <button
+              type="button"
+              onClick={() => setFreePromptOpen((v) => !v)}
+              className={`inline-flex items-center gap-1 border px-2.5 py-1.5 text-xs cursor-pointer ${
+                freePromptOpen
+                  ? "border-indigo-500/60 bg-indigo-500/20 text-indigo-200"
+                  : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
+              }`}
+              title="Personalizar prompt modular para Bing IA no Modo Livre"
+            >
+              <Sparkles className="h-3 w-3 text-amber-400" />
+              Prompt Bing IA
+            </button>
+          )}
           <Link
             href="/gallery"
             className="inline-flex items-center gap-1 border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
@@ -288,9 +305,22 @@ export function GraphicStudioWorkspace({
           </div>
 
           <QuickAiLinks
+            key={selectedItem.id}
             prompt={selectedItem.prompt}
             searchQuery={selectedItem.searchQuery}
             aspectRatio={selectedItem.aspectRatio}
+          />
+        </div>
+      )}
+
+      {!selectedItem && freePromptOpen && (
+        <div className="border border-indigo-500/30 bg-zinc-900/70 px-3.5 py-2.5">
+          <QuickAiLinks
+            prompt=""
+            searchQuery="Formula 1 broadcast noir paddock"
+            aspectRatio="16:9"
+            defaultOpenCustomizer
+            defaultSubjectMode="f1_car_box"
           />
         </div>
       )}

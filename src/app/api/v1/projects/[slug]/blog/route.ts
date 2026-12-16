@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { auditLogs, blogPosts, projects } from "@/db/schema";
 import { authenticateApiRequest } from "@/lib/api-auth";
 import { getDailyLayoutConfig } from "@/lib/daily-layout";
+import { getProjectHomeBackgroundUrl } from "@/lib/project-gallery";
 
 const VALID_STATUSES = ["pending_review", "draft", "published", "archived"] as const;
 type BlogStatus = (typeof VALID_STATUSES)[number];
@@ -88,6 +89,7 @@ export async function GET(
     project: project.slug,
     total: rows.length,
     daily_layout: getDailyLayoutConfig(project.metadata),
+    home_background_image_url: getProjectHomeBackgroundUrl(project.metadata),
     posts: rows.map(serializePost),
   });
 }

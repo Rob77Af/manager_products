@@ -1,93 +1,53 @@
-import { NextResponse } from "next/server";
+/**
+ * app/api/chat/route.ts
+ */
+import { ADAPTERS } from "@/lib/ai/providers.server";
 import {
-  extractOpenAiUsage,
-  recordAiUsage,
-  resolveActiveProjectId,
-} from "@/lib/ai-metrics";
+  MAX_CHARS,
+  MAX_MESSAGES,
+  MODEL_ID_PATTERN,
+  type ChatRequest,
+} from "@/lib/ai/catalogs";
 
-const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
-const OPENROUTER_MODEL = "recursive/flint-v1.0:free";
+export const runtime = "nodejs";
 
-export async function POST(req: Request) {
-  const startedAt = Date.now();
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) {
-    return NextResponse.json(
-      { error: "OPENROUTER_API_KEY não configurada no servidor." },
-      { status: 500 }
-    );
+function json(body: unknown, status = 200): Response {
+  return Response.json(body, { status });
+}
+
+export async function POST(req: Request): Promise<Response> {
+  let body: Partial<ChatRequest>;
+  try {
+    body = (await req.json()) as Partial<ChatRequest>;
+  } catch {
+    return json({ error: "Corpo da requisição inválido." }, 400);
   }
 
-  try {
-    const body = await req.json();
-    const messages = body?.messages;
+  const adapter = body.providerId ? ADAPTERS[body.providerId] : undefined;
+  if (!adapter) return json({ error: "Provedor inválido." }, 400);
 
-    if (!Array.isArray(messages) || messages.length === 0) {
-      return NextResponse.json(
-        { error: "O campo 'messages' deve ser uma lista não vazia." },
-        { status: 400 }
-      );
-    }
+  if (!body.model || !MODEL_ID_PATTERN.test(body.model)) {
+    return json({ error: "ID de modelo inválido." }, 400);
+  }
 
-    const response = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": req.headers.get("origin") || "",
-        "X-Title": "Manager Products",
-      },
-      body: JSON.stringify({
-        model: OPENROUTER_MODEL, // ou 'deepseek/deepseek-v4.1-flash:free'
-        messages,
-        max_tokens: 4096,
-      }),
-    });
-
-    const data = await response.json();
-    const usage = extractOpenAiUsage(data);
-    const projectId = await resolveActiveProjectId();
-
-    await recordAiUsage({
-      projectId,
-      source: "api",
-      feature: "ai_chat",
-      provider: "openrouter",
-      model: OPENROUTER_MODEL,
-      usedFallback: !response.ok,
-      httpStatus: response.status,
-      errorCode: response.ok ? null : response.status === 429 ? "rate_limit" : "http_error",
-      latencyMs: Date.now() - startedAt,
-      ...usage,
-    });
-
-    if (!response.ok) {
-      return NextResponse.json(
-        { error: data.error?.message || "Request failed" },
-        { status: response.status }
-      );
-    }
-
-    return NextResponse.json(data);
-  } catch (error) {
-    console.error("[api/chat]", error);
-    const projectId = await resolveActiveProjectId();
-    await recordAiUsage({
-      projectId,
-      source: "api",
-      feature: "ai_chat",
-      provider: "openrouter",
-      model: OPENROUTER_MODEL,
-      usedFallback: true,
-      errorCode: error instanceof Error ? error.name : "exception",
-      latencyMs: Date.now() - startedAt,
-      inputTokens: 0,
-      outputTokens: 0,
-      totalTokens: 0,
-    });
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
+  const messages = body.messages;
+  const valid =
+    Array.isArray(messages) &&
+    messages.length > 0 &&
+    messages.length <= MAX_MESSAGES &&
+    messages.every(
+      (m) =>
+        (m.role === "user" || m.role === "assistant" || m.role === "system") &&
+        typeof m.content === "string" &&
+        m.content.length <= MAX_CHARS,
     );
+  if (!valid) return json({ error: "Mensagens inválidas." }, 400);
+
+  try {
+    const content = await adapter.chat(body.model, messages, req.signal);
+    return json({ content });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Erro desconhecido.";
+    return json({ error: message }, 502);
   }
 }

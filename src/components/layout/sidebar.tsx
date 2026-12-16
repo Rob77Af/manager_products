@@ -9,6 +9,7 @@ import {
   ListTodo,
   CalendarDays,
   Image as ImageIcon,
+  Images,
   FileText,
   Share2,
   KeyRound,
@@ -22,6 +23,7 @@ import {
   ExternalLink,
   Newspaper,
   Clapperboard,
+  Bot,
 } from "lucide-react";
 import { setActiveProjectAction } from "@/app/actions/project-context";
 import type { ProjectQuickLink } from "@/lib/project-links";
@@ -90,6 +92,7 @@ const navGroups: NavGroup[] = [
         icon: ImageIcon,
         moduleId: "graphic-studio",
       },
+      { href: "/gallery", label: "Galeria de Imagens", icon: Images },
       { href: "/social", label: "5. Social Hub", icon: Share2, moduleId: "social" },
     ],
   },
@@ -97,6 +100,7 @@ const navGroups: NavGroup[] = [
     id: "system",
     title: "Sistema",
     items: [
+      { href: "/ai-chat", label: "Modelos IA (Free)", icon: Bot },
       { href: "/api-keys", label: "API Keys", icon: KeyRound },
       { href: "/logs", label: "Logs & Eventos", icon: ScrollText },
     ],

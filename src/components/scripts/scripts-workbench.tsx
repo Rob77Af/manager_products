@@ -27,6 +27,7 @@ import type {
   ScriptSceneItem,
   SocialPost,
 } from "@/db/schema";
+import { buildEnglishVisualPrompt } from "@/lib/media/image-utils";
 import {
   deleteScriptAction,
   duplicateScriptAction,
@@ -415,7 +416,10 @@ function parseScriptTextToScenes(scriptText: string): EditableScene[] {
       layoutNotes: "",
       narration,
       onScreenText: onScreenText || sceneTitle.toUpperCase().slice(0, 60),
-      visualPrompt: `${sceneTitle}. ${location}. ${narration.slice(0, 120)}`.trim(),
+      visualPrompt: buildEnglishVisualPrompt({
+        visualPrompt: `${sceneTitle} ${location} ${narration.slice(0, 100)}`,
+        aspectRatio: "9:16",
+      }),
     };
   });
 }

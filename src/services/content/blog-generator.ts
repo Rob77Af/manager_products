@@ -1,6 +1,7 @@
 import type { ClippingItem } from "./f1-clipping";
 import { sanitizeEditorialText } from "./editorial-sanitizer";
 import { extractGeminiUsage, type AiUsageTelemetry } from "@/lib/ai-metrics";
+import { buildEnglishImageSearchQuery } from "@/lib/media/image-utils";
 
 export interface GeneratedBlogDraft {
   title: string;
@@ -142,6 +143,7 @@ export async function generateBlogDraftFromClipping(
     "- Estruture o content_md com subtítulos claros (##), parágrafos curtos e listas objetivas quando útil.",
     "Com base EXCLUSIVAMENTE no clipping real abaixo (não invente números, tempos ou citações que não estejam no clipping), produza um JSON válido com as chaves:",
     '{"title": string, "deck": string, "content_md": string, "meta_description": string, "primary_keyword": string, "secondary_keywords": string[], "category": string, "social_x": string, "social_newsletter": string}',
+    "- OBRIGATÓRIO: 'primary_keyword' e 'secondary_keywords' DEVEM ser escritos EXCLUSIVAMENTE EM INGLÊS (English), com termos objetivos de Fórmula 1/automobilismo otimizados para busca de imagens da matéria (ex.: 'Formula 1 Ferrari aerodynamics upgrade', ['Lewis Hamilton', 'Silverstone', 'F1 pit stop']).",
     topic?.trim() ? `Foco editorial solicitado: ${topic.trim()}` : "",
     "Clipping coletado:\n" + clippingText,
   ]
@@ -229,9 +231,15 @@ export async function generateBlogDraftFromClipping(
       deck: sanitizeEditorialText((parsed.deck ?? "").trim().slice(0, 500)),
       contentMd: sanitizeEditorialText(parsed.content_md.trim()),
       metaDescription: sanitizeEditorialText((parsed.meta_description ?? "").trim().slice(0, 320)),
-      primaryKeyword: (parsed.primary_keyword ?? "Formula 1").trim().slice(0, 120),
+      primaryKeyword: buildEnglishImageSearchQuery({
+        primaryKeyword: (parsed.primary_keyword ?? "Formula 1").trim().slice(0, 120),
+        title: parsed.title,
+      }),
       secondaryKeywords: Array.isArray(parsed.secondary_keywords)
-        ? parsed.secondary_keywords.filter((s) => typeof s === "string").slice(0, 10)
+        ? parsed.secondary_keywords
+            .filter((s) => typeof s === "string")
+            .map((s) => buildEnglishImageSearchQuery({ imageSearchQuery: s }))
+            .slice(0, 10)
         : ["Formula 1", "F1"],
       category: (parsed.category ?? "Editorial F1").trim().slice(0, 80),
       coverImageUrl,

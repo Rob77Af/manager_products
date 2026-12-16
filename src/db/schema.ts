@@ -264,6 +264,7 @@ export interface ScriptSceneItem {
   endSec: number;
   narration: string;
   visualPrompt: string;
+  imageSearchQuery?: string;
   onScreenText: string;
   imageDataUrl?: string;
   sceneTitle?: string;

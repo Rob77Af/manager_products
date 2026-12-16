@@ -3,6 +3,8 @@ import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { projects, roadmapTriage, tasks } from "@/db/schema";
 import { authenticateApiRequest } from "@/lib/api-auth";
+import { classifyRequestWithFreeAI } from "@/lib/ai/triage-classifier.server";
+import { applyTagToTitle, parseTaggedTitle } from "@/lib/roadmap-tags";
 
 export async function GET(
   request: NextRequest,
@@ -61,13 +63,23 @@ export async function POST(
 
   const priority =
     body?.priority === "low" || body?.priority === "high" ? body.priority : "medium";
+  const notes = typeof body?.notes === "string" ? body.notes.trim() : null;
+
+  let taggedTitle = title;
+  if (!parseTaggedTitle(title).tag) {
+    const classification = await classifyRequestWithFreeAI({
+      title,
+      details: notes,
+    });
+    taggedTitle = applyTagToTitle(title, classification.tag.id);
+  }
 
   const [created] = await db
     .insert(roadmapTriage)
     .values({
       projectId: project.id,
-      title,
-      notes: typeof body?.notes === "string" ? body.notes.trim() : null,
+      title: taggedTitle,
+      notes,
       priority,
     })
     .returning();
