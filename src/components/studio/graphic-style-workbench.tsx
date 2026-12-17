@@ -20,6 +20,12 @@ export interface StyleConfig {
     | 'blueprint'
     | 'gameboy'
     | 'woodcut'
+    | 'ig-clarendon'
+    | 'ig-juno'
+    | 'ig-gingham'
+    | 'ig-lark'
+    | 'ig-valencia'
+    | 'ig-aden'
     | null;
   duotoneShadow?: string;
   duotoneHighlight?: string;
@@ -382,6 +388,132 @@ export const CURATED_PRESETS: CuratedPreset[] = [
       cssContrast: 132,
       colorPreset: 'woodcut',
       overlayEffect: 'paper',
+    },
+  },
+  {
+    id: 'ig-clarendon',
+    name: 'IG Clarendon',
+    desc: 'Instagram: realce frio nos brancos, sombras marcadas e ciano sutil',
+    badgeColor: '#38bdf8',
+    config: {
+      spotMode: 'fullcolor',
+      slope: 1.24,
+      intercept: -0.06,
+      posterize: 1,
+      simplify: 0,
+      inkOutline: 0,
+      grain: 0.02,
+      freq: 0.65,
+      edge: 0.15,
+      vignette: 0.22,
+      cssContrast: 118,
+      colorPreset: 'ig-clarendon',
+      overlayEffect: 'none',
+    },
+  },
+  {
+    id: 'ig-juno',
+    name: 'IG Juno',
+    desc: 'Instagram: tons quentes vibrantes e contraste editorial para ação',
+    badgeColor: '#f59e0b',
+    config: {
+      spotMode: 'fullcolor',
+      slope: 1.2,
+      intercept: -0.05,
+      posterize: 1,
+      simplify: 0,
+      inkOutline: 0,
+      grain: 0.02,
+      freq: 0.6,
+      edge: 0.2,
+      vignette: 0.25,
+      cssContrast: 115,
+      colorPreset: 'ig-juno',
+      overlayEffect: 'none',
+    },
+  },
+  {
+    id: 'ig-gingham',
+    name: 'IG Gingham',
+    desc: 'Instagram: filme lavado suave com névoa quente retrô',
+    badgeColor: '#e2e8f0',
+    config: {
+      spotMode: 'fullcolor',
+      slope: 0.92,
+      intercept: 0.07,
+      posterize: 1,
+      simplify: 0,
+      inkOutline: 0,
+      grain: 0.05,
+      freq: 0.72,
+      edge: 0,
+      vignette: 0.18,
+      cssContrast: 96,
+      colorPreset: 'ig-gingham',
+      overlayEffect: 'none',
+    },
+  },
+  {
+    id: 'ig-lark',
+    name: 'IG Lark',
+    desc: 'Instagram: exposição aberta, verdes/azuis limpos e vermelhos suavizados',
+    badgeColor: '#22c55e',
+    config: {
+      spotMode: 'fullcolor',
+      slope: 1.08,
+      intercept: 0.04,
+      posterize: 1,
+      simplify: 0,
+      inkOutline: 0,
+      grain: 0.02,
+      freq: 0.6,
+      edge: 0.1,
+      vignette: 0.14,
+      cssContrast: 106,
+      colorPreset: 'ig-lark',
+      overlayEffect: 'none',
+    },
+  },
+  {
+    id: 'ig-valencia',
+    name: 'IG Valencia',
+    desc: 'Instagram: dourado quente de fim de tarde e contraste amaciado',
+    badgeColor: '#fbbf24',
+    config: {
+      spotMode: 'fullcolor',
+      slope: 1.06,
+      intercept: 0.02,
+      posterize: 1,
+      simplify: 0,
+      inkOutline: 0,
+      grain: 0.04,
+      freq: 0.68,
+      edge: 0.05,
+      vignette: 0.3,
+      cssContrast: 108,
+      colorPreset: 'ig-valencia',
+      overlayEffect: 'none',
+    },
+  },
+  {
+    id: 'ig-aden',
+    name: 'IG Aden',
+    desc: 'Instagram: pastel analógico discreto com sombras frias e baixíssimo grão',
+    badgeColor: '#a78bfa',
+    config: {
+      spotMode: 'fullcolor',
+      slope: 0.94,
+      intercept: 0.05,
+      posterize: 1,
+      simplify: 0,
+      inkOutline: 0,
+      grain: 0.04,
+      freq: 0.7,
+      edge: 0,
+      vignette: 0.2,
+      cssContrast: 94,
+      colorPreset: 'ig-aden',
+      overlayEffect: 'none',
     },
   },
 ];
@@ -929,6 +1061,24 @@ export default function GraphicStyleWorkbench({
     }
     if (cp === 'risograph') {
       return '1.12 0.22 0.05 0 0.05  0.15 0.98 0.04 0 0.03  0.02 0.12 0.78 0 0.01  0 0 0 1 0';
+    }
+    if (cp === 'ig-clarendon') {
+      return '1.08 -0.02 0.02 0 0  0.02 1.10 0.04 0 0.01  0.02 0.06 1.18 0 0.03  0 0 0 1 0';
+    }
+    if (cp === 'ig-juno') {
+      return '1.18 0.06 -0.04 0 0.02  0.06 1.10 -0.02 0 0.01  -0.06 0.02 0.98 0 0  0 0 0 1 0';
+    }
+    if (cp === 'ig-gingham') {
+      return '0.96 0.06 0.04 0 0.04  0.04 0.96 0.04 0 0.04  0.04 0.04 0.92 0 0.05  0 0 0 1 0';
+    }
+    if (cp === 'ig-lark') {
+      return '0.98 0.04 0.02 0 0.03  0.02 1.10 0.04 0 0.02  0.02 0.06 1.12 0 0.02  0 0 0 1 0';
+    }
+    if (cp === 'ig-valencia') {
+      return '1.14 0.08 -0.02 0 0.03  0.04 1.06 0.02 0 0.02  -0.04 0.02 0.88 0 0.01  0 0 0 1 0';
+    }
+    if (cp === 'ig-aden') {
+      return '0.95 0.08 0.04 0 0.03  0.04 0.96 0.06 0 0.03  0.06 0.08 1.02 0 0.05  0 0 0 1 0';
     }
     return '1.15 0 0 0 0  0 1.15 0 0 0  0 0 1.15 0 0  0 0 0 1 0';
   }, [config.colorPreset]);

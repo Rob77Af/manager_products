@@ -27,6 +27,7 @@ import {
   workAgendaEntries,
 } from "@/db/schema";
 import { getActiveProjectContext } from "@/lib/active-project";
+import { BRAND_CONFIG } from "@/lib/brand-config";
 import { formatTokenCount, getWeeklyAiSummary } from "@/lib/ai-metrics";
 import { getProjectQuickLinks } from "@/lib/project-links";
 import { getDailyLayoutConfig } from "@/lib/daily-layout";
@@ -54,7 +55,7 @@ export default async function OverviewPage() {
     return (
       <div className="space-y-6">
         <PageHeader
-          title="Bem-vindo ao manager_products"
+          title={`Bem-vindo ao ${BRAND_CONFIG.name}`}
           description="Cadastre seu primeiro projeto para centralizar Roadmap, Agenda, Blog, Estúdio Gráfico, Social Hub e API."
         />
         <EmptyState

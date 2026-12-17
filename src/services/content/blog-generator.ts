@@ -1,7 +1,30 @@
-import type { ClippingItem } from "./f1-clipping";
+import { createHash } from "node:crypto";
+import { selectPriorityClippingItems, type ClippingItem, type PrioritizedClippingItem } from "./f1-clipping";
 import { sanitizeEditorialText } from "./editorial-sanitizer";
 import { extractGeminiUsage, type AiUsageTelemetry } from "@/lib/ai-metrics";
 import { buildEnglishImageSearchQuery } from "@/lib/media/image-utils";
+
+export interface IndividualClippingItem {
+  id: string;
+  titulo_original: string;
+  resumo: string;
+  link_original: string;
+  fonte: string;
+  data_publicacao: string;
+  impacto: string;
+  slug: string;
+  deck: string;
+  contentMd: string;
+  metaDescription: string;
+  primaryKeyword: string;
+  secondaryKeywords: string[];
+  category: string;
+  coverImageUrl: string;
+  sources: Array<{ label: string; url: string }>;
+  socialSnippets: { x?: string; newsletter?: string };
+  usedAi: boolean;
+  telemetry: AiUsageTelemetry;
+}
 
 export interface GeneratedBlogDraft {
   title: string;
@@ -272,4 +295,215 @@ export async function generateBlogDraftFromClipping(
       totalTokens: 0,
     });
   }
+}
+
+function makeClippingId(linkOriginal: string): string {
+  return createHash("sha256").update(linkOriginal).digest("hex").slice(0, 16);
+}
+
+function buildSingleDeterministicItem(
+  item: PrioritizedClippingItem,
+  telemetry: AiUsageTelemetry
+): IndividualClippingItem {
+  const cleanTitle = sanitizeEditorialText(item.title.trim());
+  const cleanSummary = sanitizeEditorialText((item.summary || "").trim());
+  const resumo = cleanSummary
+    ? `${cleanTitle} ganha atenção no paddock segundo apuração publicada pela fonte ${item.sourceName}. ${cleanSummary.slice(0, 220)}.`
+    : `Nova atualização publicada por ${item.sourceName} sobre ${cleanTitle}. Confira os detalhes completos diretamente na matéria original.`;
+
+  const id = makeClippingId(item.normalizedLink);
+  const contentMd = [
+    resumo,
+    "",
+    `Fonte: ${item.sourceName} · Impacto: ${item.impacto}`,
+    `[Ler matéria original](${item.normalizedLink})`,
+  ].join("\n");
+
+  return {
+    id,
+    titulo_original: cleanTitle,
+    resumo,
+    link_original: item.normalizedLink,
+    fonte: item.sourceName,
+    data_publicacao: item.publishedAt,
+    impacto: item.impacto,
+    slug: `${slugify(cleanTitle)}-${id.slice(0, 6)}`,
+    deck: resumo.slice(0, 240),
+    contentMd,
+    metaDescription: resumo.slice(0, 300),
+    primaryKeyword: buildEnglishImageSearchQuery({ title: cleanTitle, primaryKeyword: "Formula 1" }),
+    secondaryKeywords: ["Formula 1", "F1", item.sourceName],
+    category: `Clipping · ${item.impacto}`,
+    coverImageUrl: item.imageUrl ?? "",
+    sources: [{ label: item.sourceName, url: item.normalizedLink }],
+    socialSnippets: {
+      x: `${cleanTitle} — ${resumo.slice(0, 180)}`,
+      newsletter: resumo,
+    },
+    usedAi: false,
+    telemetry,
+  };
+}
+
+/**
+ * Summarizes each RSS item individually (1 LLM call per item, never combining items).
+ */
+export async function generateIndividualClippings(
+  items: ClippingItem[],
+  limit = 5
+): Promise<IndividualClippingItem[]> {
+  const selected = selectPriorityClippingItems(items, limit);
+  if (selected.length === 0) return [];
+
+  const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const output: IndividualClippingItem[] = [];
+
+  for (const item of selected) {
+    const startedAt = Date.now();
+    if (!apiKey) {
+      output.push(
+        buildSingleDeterministicItem(item, {
+          provider: "deterministic",
+          model: "deterministic",
+          usedFallback: true,
+          errorCode: "missing_api_key",
+          latencyMs: Date.now() - startedAt,
+          inputTokens: 0,
+          outputTokens: 0,
+          totalTokens: 0,
+        })
+      );
+      continue;
+    }
+
+    const prompt = [
+      "Você é um editor-chefe de Fórmula 1 escrevendo em Português do Brasil no tom Pitwall Broadcast Noir (direto, técnico, sem emojis e sem símbolos de terminal como >_ // [ ] »).",
+      "Formate nomes de pessoas no padrão INICIAL.SOBRENOME em maiúsculas (ex.: L.HAMILTON, M.VERSTAPPEN).",
+      "Com base APENAS nesta única matéria abaixo, escreva um resumo de EXATAMENTE 2 frases em PT-BR sem copiar o texto original.",
+      'Responda apenas JSON válido: {"resumo": string, "primary_keyword_en": string}',
+      `Título: ${item.title}`,
+      `Descrição: ${item.summary || "(sem descrição)"}`,
+      `Link: ${item.normalizedLink}`,
+    ].join("\n");
+
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              responseMimeType: "application/json",
+              temperature: 0.3,
+            },
+          }),
+        }
+      );
+
+      if (!res.ok) {
+        output.push(
+          buildSingleDeterministicItem(item, {
+            provider: "gemini",
+            model,
+            usedFallback: true,
+            httpStatus: res.status,
+            errorCode: res.status === 429 ? "rate_limit" : "http_error",
+            latencyMs: Date.now() - startedAt,
+            inputTokens: 0,
+            outputTokens: 0,
+            totalTokens: 0,
+          })
+        );
+        continue;
+      }
+
+      const data = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        usageMetadata?: Record<string, unknown>;
+      };
+      const usage = extractGeminiUsage(data);
+      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      const parsed = rawText
+        ? (JSON.parse(rawText) as { resumo?: string; primary_keyword_en?: string })
+        : null;
+      const resumo = parsed?.resumo ? sanitizeEditorialText(parsed.resumo.trim()) : "";
+
+      if (!resumo) {
+        output.push(
+          buildSingleDeterministicItem(item, {
+            provider: "gemini",
+            model,
+            usedFallback: true,
+            httpStatus: res.status,
+            errorCode: "empty_response",
+            latencyMs: Date.now() - startedAt,
+            ...usage,
+          })
+        );
+        continue;
+      }
+
+      const id = makeClippingId(item.normalizedLink);
+      const cleanTitle = sanitizeEditorialText(item.title.trim().slice(0, 220));
+      const contentMd = [
+        resumo,
+        "",
+        `Fonte: ${item.sourceName} · Impacto: ${item.impacto}`,
+        `[Ler matéria original](${item.normalizedLink})`,
+      ].join("\n");
+
+      output.push({
+        id,
+        titulo_original: cleanTitle,
+        resumo,
+        link_original: item.normalizedLink,
+        fonte: item.sourceName,
+        data_publicacao: item.publishedAt,
+        impacto: item.impacto,
+        slug: `${slugify(cleanTitle)}-${id.slice(0, 6)}`,
+        deck: resumo.slice(0, 240),
+        contentMd,
+        metaDescription: resumo.slice(0, 300),
+        primaryKeyword: buildEnglishImageSearchQuery({
+          primaryKeyword: (parsed?.primary_keyword_en || "Formula 1").trim(),
+          title: cleanTitle,
+        }),
+        secondaryKeywords: ["Formula 1", "F1", item.sourceName],
+        category: `Clipping · ${item.impacto}`,
+        coverImageUrl: item.imageUrl ?? "",
+        sources: [{ label: item.sourceName, url: item.normalizedLink }],
+        socialSnippets: {
+          x: `${cleanTitle} — ${resumo.slice(0, 180)}`,
+          newsletter: resumo,
+        },
+        usedAi: true,
+        telemetry: {
+          provider: "gemini",
+          model,
+          usedFallback: false,
+          httpStatus: res.status,
+          latencyMs: Date.now() - startedAt,
+          ...usage,
+        },
+      });
+    } catch (err) {
+      output.push(
+        buildSingleDeterministicItem(item, {
+          provider: "gemini",
+          model,
+          usedFallback: true,
+          errorCode: err instanceof Error ? err.name : "exception",
+          latencyMs: Date.now() - startedAt,
+          inputTokens: 0,
+          outputTokens: 0,
+          totalTokens: 0,
+        })
+      );
+    }
+  }
+
+  return output;
 }

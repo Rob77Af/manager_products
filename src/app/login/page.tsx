@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Lock, Server } from "lucide-react";
+import { BRAND_CONFIG } from "@/lib/brand-config";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -46,8 +47,8 @@ export default function LoginPage() {
             <Server className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-xl font-semibold tracking-tight">manager_products</h1>
-            <p className="text-xs text-zinc-400">Central de Administração &amp; API</p>
+            <h1 className="text-xl font-semibold tracking-tight">{BRAND_CONFIG.name}</h1>
+            <p className="text-xs text-zinc-400">{BRAND_CONFIG.tagline}</p>
           </div>
         </div>
 

@@ -169,11 +169,10 @@ export async function collectF1Clipping(limit = 20): Promise<{
   const seen = new Set<string>();
   const unique: ClippingItem[] = [];
   for (const item of allItems) {
-    const key = item.title.toLowerCase().slice(0, 60);
-    if (!seen.has(key)) {
-      seen.add(key);
-      unique.push(item);
-    }
+    const key = normalizeClippingLink(item.link);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    unique.push(item);
   }
 
   return {
@@ -181,4 +180,96 @@ export async function collectF1Clipping(limit = 20): Promise<{
     sourcesChecked: F1_CLIPPING_SOURCES.length,
     sourcesSucceeded,
   };
+}
+
+/** Normalizes article URLs so deduplication keys strictly on link_original rather than title similarity. */
+export function normalizeClippingLink(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(trimmed);
+    parsed.hash = "";
+    const dropParams = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid", "mc_cid", "mc_eid"];
+    for (const p of dropParams) {
+      parsed.searchParams.delete(p);
+    }
+    parsed.hostname = parsed.hostname.toLowerCase();
+    const pathname = parsed.pathname.replace(/\/+$/, "") || "/";
+    const query = parsed.searchParams.toString();
+    return `${parsed.protocol}//${parsed.hostname}${pathname}${query ? `?${query}` : ""}`;
+  } catch {
+    return trimmed.replace(/\/+$/, "");
+  }
+}
+
+export interface PrioritizedClippingItem extends ClippingItem {
+  normalizedLink: string;
+  priority: 1 | 2 | 3;
+  impacto: string;
+}
+
+const P1_PATTERN =
+  /\b(penalt|grid|drop|steward|disqualif|dsq|reprimand|engine|power unit|gearbox|pu |swap|replace|lin[e-]?up|punic|punição|punicao|troca de piloto|motor|câmbio|cambio|abandono|dnf|dns|crash)\b/i;
+const P2_PATTERN =
+  /\b(interview|entrevista|says|admits|warns|reveals|claims|expects|believes|verstappen|hamilton|leclerc|norris|piastri|russell|sainz|alonso|antonelli|top 10|podium|title)\b/i;
+const P3_PATTERN =
+  /\b(upgrade|update|floor|aero|wing|diffuser|suspension|setup|tyre|tire|pneu|weather|rain|chuva|clima|wind|telemetry|telemetria|analysis|análise|analise|technical|técnic|tecnic)\b/i;
+
+export function classifyClippingImpact(item: ClippingItem): {
+  priority: 1 | 2 | 3;
+  impacto: string;
+} {
+  const haystack = `${item.title} ${item.summary}`;
+  if (P1_PATTERN.test(haystack)) {
+    return { priority: 1, impacto: "ALTO" };
+  }
+  if (P2_PATTERN.test(haystack)) {
+    return { priority: 2, impacto: "MEDIO" };
+  }
+  if (P3_PATTERN.test(haystack)) {
+    return { priority: 3, impacto: "TECNICO" };
+  }
+  return { priority: 3, impacto: "TECNICO" };
+}
+
+/**
+ * Selects up to `max` (default 5) unique-link items ranked by F1 fantasy impact:
+ * 1. Penalty / grid / driver swap / engine issue
+ * 2. Interview impacting Top 10
+ * 3. Technical analysis / weather
+ */
+export function selectPriorityClippingItems(
+  items: ClippingItem[],
+  max = 5
+): PrioritizedClippingItem[] {
+  const tierWeight: Record<ClippingItem["sourceTier"], number> = {
+    official_f1: 3,
+    team_official: 2,
+    specialist_portal: 1,
+  };
+
+  const seenLinks = new Set<string>();
+  const candidates: PrioritizedClippingItem[] = [];
+
+  for (const item of items) {
+    const normalizedLink = normalizeClippingLink(item.link);
+    if (!normalizedLink || seenLinks.has(normalizedLink)) continue;
+    seenLinks.add(normalizedLink);
+    const { priority, impacto } = classifyClippingImpact(item);
+    candidates.push({
+      ...item,
+      normalizedLink,
+      priority,
+      impacto,
+    });
+  }
+
+  candidates.sort((a, b) => {
+    if (a.priority !== b.priority) return a.priority - b.priority;
+    const timeDiff = Date.parse(b.publishedAt) - Date.parse(a.publishedAt);
+    if (!Number.isNaN(timeDiff) && timeDiff !== 0) return timeDiff;
+    return tierWeight[b.sourceTier] - tierWeight[a.sourceTier];
+  });
+
+  return candidates.slice(0, max);
 }

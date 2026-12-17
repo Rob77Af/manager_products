@@ -5,8 +5,8 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { auditLogs, blogPosts } from "@/db/schema";
-import { collectF1Clipping } from "@/services/content/f1-clipping";
-import { generateBlogDraftFromClipping } from "@/services/content/blog-generator";
+import { collectF1Clipping, normalizeClippingLink } from "@/services/content/f1-clipping";
+import { generateIndividualClippings } from "@/services/content/blog-generator";
 import { recordAiUsage } from "@/lib/ai-metrics";
 
 function slugify(input: string): string {
@@ -156,7 +156,7 @@ export async function deleteBlogPostAction(postId: string) {
   return { ok: true as const };
 }
 
-export async function runBlogAutomationAction(projectId: string, topic?: string) {
+export async function runBlogAutomationAction(projectId: string, _topic?: string) {
   if (!isDatabaseConfigured()) {
     return { ok: false as const, error: "DATABASE_URL não configurada." };
   }
@@ -165,7 +165,7 @@ export async function runBlogAutomationAction(projectId: string, topic?: string)
   }
 
   try {
-    const clipping = await collectF1Clipping(20);
+    const clipping = await collectF1Clipping(25);
     if (clipping.items.length === 0) {
       return {
         ok: false as const,
@@ -173,62 +173,90 @@ export async function runBlogAutomationAction(projectId: string, topic?: string)
       };
     }
 
-    const draft = await generateBlogDraftFromClipping(clipping.items, topic);
     const db = getDb();
+    const existingPosts = await db
+      .select({ sourceClipping: blogPosts.sourceClipping, sources: blogPosts.sources })
+      .from(blogPosts)
+      .where(eq(blogPosts.projectId, projectId));
+
+    const existingLinks = new Set<string>();
+    for (const row of existingPosts) {
+      if (row.sourceClipping) existingLinks.add(normalizeClippingLink(row.sourceClipping));
+      if (Array.isArray(row.sources)) {
+        for (const s of row.sources) {
+          if (s?.url) existingLinks.add(normalizeClippingLink(s.url));
+        }
+      }
+    }
+
+    const unseenItems = clipping.items.filter(
+      (item) => !existingLinks.has(normalizeClippingLink(item.link))
+    );
+    const generatedItems = await generateIndividualClippings(unseenItems, 5);
+    if (generatedItems.length === 0) {
+      return {
+        ok: true as const,
+        post: null,
+        summary: "Nenhuma matéria nova encontrada (todos os links coletados já estão salvos).",
+      };
+    }
+
     const now = new Date();
+    const createdPosts: Array<typeof blogPosts.$inferSelect> = [];
 
-    const [created] = await db
-      .insert(blogPosts)
-      .values({
-        projectId,
-        slug: draft.slug,
-        title: draft.title,
-        deck: draft.deck,
-        contentMd: draft.contentMd,
-        metaDescription: draft.metaDescription,
-        primaryKeyword: draft.primaryKeyword,
-        secondaryKeywords: draft.secondaryKeywords,
-        category: draft.category,
-        coverImageUrl: draft.coverImageUrl,
-        authorName: draft.usedAi ? "TS1 Editorial (IA)" : "TS1 Clipping Automático",
-        status: "pending_review",
-        sourceType: "automation",
-        sourceClipping: `${clipping.sourcesSucceeded}/${clipping.sourcesChecked} fontes (${clipping.items.length} itens)`,
-        sources: draft.sources,
-        socialSnippets: draft.socialSnippets,
-        updatedAt: now,
-      })
-      .returning();
+    for (const draft of generatedItems) {
+      const [created] = await db
+        .insert(blogPosts)
+        .values({
+          projectId,
+          slug: draft.slug,
+          title: draft.titulo_original,
+          deck: draft.deck,
+          contentMd: draft.contentMd,
+          metaDescription: draft.metaDescription,
+          primaryKeyword: draft.primaryKeyword,
+          secondaryKeywords: draft.secondaryKeywords,
+          category: draft.category,
+          coverImageUrl: draft.coverImageUrl,
+          authorName: draft.usedAi ? "TS1 Editorial (IA)" : "TS1 Clipping Automático",
+          status: "pending_review",
+          sourceType: "automation",
+          sourceClipping: draft.link_original,
+          sources: draft.sources,
+          socialSnippets: draft.socialSnippets,
+          updatedAt: now,
+        })
+        .returning();
 
-    await Promise.all([
-      db.insert(auditLogs).values({
-        projectId,
-        source: "admin",
-        action: "blog_automation_generated",
-        status: "ok",
-        payload: {
-          postId: created.id,
-          slug: created.slug,
-          usedAi: draft.usedAi,
-          sourcesSucceeded: clipping.sourcesSucceeded,
-          itemsCollected: clipping.items.length,
-        },
-      }),
-      recordAiUsage({
+      createdPosts.push(created);
+
+      await recordAiUsage({
         projectId,
         source: "admin",
         feature: "blog_clipping",
         ...draft.telemetry,
-        meta: { postId: created.id, slug: created.slug },
-      }),
-    ]);
+        meta: { postId: created.id, slug: created.slug, link_original: draft.link_original },
+      });
+    }
+
+    await db.insert(auditLogs).values({
+      projectId,
+      source: "admin",
+      action: "blog_automation_generated",
+      status: "ok",
+      payload: {
+        createdCount: createdPosts.length,
+        sourcesSucceeded: clipping.sourcesSucceeded,
+        itemsCollected: clipping.items.length,
+      },
+    });
 
     revalidatePath("/blog");
     revalidatePath("/");
     return {
       ok: true as const,
-      post: created,
-      summary: `Matéria gerada em revisão (${draft.usedAi ? "Gemini IA" : "Briefing de Clipping"}) a partir de ${clipping.items.length} itens em ${clipping.sourcesSucceeded}/${clipping.sourcesChecked} fontes.`,
+      post: createdPosts[0] ?? null,
+      summary: `${createdPosts.length} matérias individuais geradas em revisão a partir de ${clipping.sourcesSucceeded}/${clipping.sourcesChecked} fontes.`,
     };
   } catch (err) {
     return {

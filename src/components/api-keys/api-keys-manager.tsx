@@ -7,6 +7,7 @@ import { createApiKeyAction, revokeApiKeyAction } from "@/app/actions/admin";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import { BRAND_CONFIG } from "@/lib/brand-config";
 
 interface ApiKeyRow extends ApiKey {
   projectName: string;
@@ -179,7 +180,7 @@ export function ApiKeysManager({
           <EmptyState
             icon={<KeyRound className="h-5 w-5" />}
             title="Nenhuma API Key gerada"
-            description="Gere uma chave acima para integrar seu aplicativo ou workflow com o Manager Products."
+            description={`Gere uma chave acima para integrar seu aplicativo ou workflow com o ${BRAND_CONFIG.name}.`}
           />
         ) : (
           <div className="space-y-2">

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Play } from "next/font/google";
+import { BRAND_CONFIG } from "@/lib/brand-config";
 import "./globals.css";
 
 const play = Play({
@@ -10,8 +11,8 @@ const play = Play({
 });
 
 export const metadata: Metadata = {
-  title: "Manager Products — Admin & API Hub",
-  description: "Central de administração, roadmap, CMS e API para seus projetos.",
+  title: `${BRAND_CONFIG.name} — ${BRAND_CONFIG.tagline}`,
+  description: BRAND_CONFIG.description,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -3,8 +3,8 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { auditLogs, blogPosts, projects } from "@/db/schema";
 import { authenticateApiRequest } from "@/lib/api-auth";
-import { collectF1Clipping } from "@/services/content/f1-clipping";
-import { generateBlogDraftFromClipping } from "@/services/content/blog-generator";
+import { collectF1Clipping, normalizeClippingLink } from "@/services/content/f1-clipping";
+import { generateIndividualClippings } from "@/services/content/blog-generator";
 import { recordAiUsage } from "@/lib/ai-metrics";
 
 function hasValidCronSecret(request: NextRequest): boolean {
@@ -37,10 +37,9 @@ export async function POST(
   }
 
   const body = await request.json().catch(() => ({}));
-  const topic = typeof body?.topic === "string" ? body.topic.trim() : undefined;
   const autoPublish = body?.autoPublish === true;
 
-  const clipping = await collectF1Clipping(20);
+  const clipping = await collectF1Clipping(25);
   if (clipping.items.length === 0) {
     return NextResponse.json(
       { error: "Nenhuma notícia pôde ser coletada das fontes no momento." },
@@ -48,61 +47,91 @@ export async function POST(
     );
   }
 
-  const draft = await generateBlogDraftFromClipping(clipping.items, topic);
+  const existingPosts = await db
+    .select({ sourceClipping: blogPosts.sourceClipping, sources: blogPosts.sources })
+    .from(blogPosts)
+    .where(eq(blogPosts.projectId, project.id));
+
+  const existingLinks = new Set<string>();
+  for (const row of existingPosts) {
+    if (row.sourceClipping) existingLinks.add(normalizeClippingLink(row.sourceClipping));
+    if (Array.isArray(row.sources)) {
+      for (const s of row.sources) {
+        if (s?.url) existingLinks.add(normalizeClippingLink(s.url));
+      }
+    }
+  }
+
+  const unseenItems = clipping.items.filter(
+    (item) => !existingLinks.has(normalizeClippingLink(item.link))
+  );
+  const generatedItems = await generateIndividualClippings(unseenItems, 5);
   const now = new Date();
+  const createdPosts: Array<typeof blogPosts.$inferSelect> = [];
 
-  const [created] = await db
-    .insert(blogPosts)
-    .values({
-      projectId: project.id,
-      slug: draft.slug,
-      title: draft.title,
-      deck: draft.deck,
-      contentMd: draft.contentMd,
-      metaDescription: draft.metaDescription,
-      primaryKeyword: draft.primaryKeyword,
-      secondaryKeywords: draft.secondaryKeywords,
-      category: draft.category,
-      coverImageUrl: draft.coverImageUrl,
-      authorName: draft.usedAi ? "TS1 Editorial (IA)" : "TS1 Clipping Automático",
-      status: autoPublish ? "published" : "pending_review",
-      sourceType: "automation",
-      sourceClipping: `${clipping.sourcesSucceeded}/${clipping.sourcesChecked} fontes (${clipping.items.length} itens)`,
-      sources: draft.sources,
-      socialSnippets: draft.socialSnippets,
-      publishedAt: autoPublish ? now : null,
-      updatedAt: now,
-    })
-    .returning();
+  for (const draft of generatedItems) {
+    const [created] = await db
+      .insert(blogPosts)
+      .values({
+        projectId: project.id,
+        slug: draft.slug,
+        title: draft.titulo_original,
+        deck: draft.deck,
+        contentMd: draft.contentMd,
+        metaDescription: draft.metaDescription,
+        primaryKeyword: draft.primaryKeyword,
+        secondaryKeywords: draft.secondaryKeywords,
+        category: draft.category,
+        coverImageUrl: draft.coverImageUrl,
+        authorName: draft.usedAi ? "TS1 Editorial (IA)" : "TS1 Clipping Automático",
+        status: autoPublish ? "published" : "pending_review",
+        sourceType: "automation",
+        sourceClipping: draft.link_original,
+        sources: draft.sources,
+        socialSnippets: draft.socialSnippets,
+        publishedAt: autoPublish ? now : null,
+        updatedAt: now,
+      })
+      .returning();
 
-  await Promise.all([
-    db.insert(auditLogs).values({
-      projectId: project.id,
-      source: "api",
-      action: "blog_automation_generated",
-      status: "ok",
-      payload: {
-        postId: created.id,
-        slug: created.slug,
-        usedAi: draft.usedAi,
-        sourcesSucceeded: clipping.sourcesSucceeded,
-        itemsCollected: clipping.items.length,
-      },
-    }),
-    recordAiUsage({
+    createdPosts.push(created);
+
+    await recordAiUsage({
       projectId: project.id,
       source: "api",
       feature: "blog_clipping",
       ...draft.telemetry,
-      meta: { postId: created.id, slug: created.slug },
-    }),
-  ]);
+      meta: { postId: created.id, slug: created.slug, link_original: draft.link_original },
+    });
+  }
+
+  await db.insert(auditLogs).values({
+    projectId: project.id,
+    source: "api",
+    action: "blog_automation_generated",
+    status: "ok",
+    payload: {
+      createdCount: createdPosts.length,
+      sourcesSucceeded: clipping.sourcesSucceeded,
+      itemsCollected: clipping.items.length,
+    },
+  });
 
   return NextResponse.json(
     {
-      post: created,
+      items: generatedItems.map((item) => ({
+        id: item.id,
+        titulo_original: item.titulo_original,
+        resumo: item.resumo,
+        link_original: item.link_original,
+        fonte: item.fonte,
+        data_publicacao: item.data_publicacao,
+        impacto: item.impacto,
+      })),
+      posts: createdPosts,
+      post: createdPosts[0] ?? null,
       meta: {
-        usedAi: draft.usedAi,
+        createdCount: createdPosts.length,
         sourcesChecked: clipping.sourcesChecked,
         sourcesSucceeded: clipping.sourcesSucceeded,
         itemsCollected: clipping.items.length,

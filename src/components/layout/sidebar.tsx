@@ -26,6 +26,7 @@ import {
   Bot,
 } from "lucide-react";
 import { setActiveProjectAction } from "@/app/actions/project-context";
+import { BRAND_CONFIG } from "@/lib/brand-config";
 import type { ProjectQuickLink } from "@/lib/project-links";
 import { ALL_MODULE_IDS, type ProjectModuleId } from "@/lib/project-modules";
 
@@ -178,10 +179,10 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
           </div>
           <div>
             <p className="text-sm font-bold text-zinc-100 leading-tight logo-shadow">
-              {activeProject ? activeProject.name : "manager_products"}
+              {activeProject ? activeProject.name : BRAND_CONFIG.name}
             </p>
             <p className="text-[11px] text-zinc-400 leading-tight">
-              {activeProject ? `Projeto ativo · ${activeProject.slug}` : "Admin & API Hub"}
+              {activeProject ? `Projeto ativo · ${activeProject.slug}` : BRAND_CONFIG.tagline}
             </p>
           </div>
         </Link>
@@ -223,16 +224,25 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
                 title={
                   activeProject
                     ? `${activeProject.name} (${activeProject.slug})`
-                    : "manager_products"
+                    : BRAND_CONFIG.name
                 }
               >
-                <Server className="h-4 w-4" />
+                {BRAND_CONFIG.logoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={BRAND_CONFIG.logoUrl}
+                    alt={BRAND_CONFIG.name}
+                    className="h-5 w-5 object-contain"
+                  />
+                ) : (
+                  <Server className="h-4 w-4" />
+                )}
               </div>
               <div className={collapsed ? "md:hidden min-w-0" : "min-w-0"}>
                 <p className="text-[15px] font-bold text-zinc-100 logo-shadow truncate leading-tight">
-                  manager_products
+                  {BRAND_CONFIG.name}
                 </p>
-                <p className="text-xs text-zinc-400 leading-tight">Admin &amp; API Hub</p>
+                <p className="text-xs text-zinc-400 leading-tight">{BRAND_CONFIG.tagline}</p>
               </div>
             </div>
 
