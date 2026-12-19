@@ -173,3 +173,41 @@ export const GP_COUNTRY_COLOR_PRESETS: GpCountryColorPreset[] = [
   { id: "au", label: "Austrália", gpLabel: "GP AUSTRÁLIA", primary: "#00843D", secondary: "#FFCD00" },
   { id: "es", label: "Espanha", gpLabel: "GP ESPANHA", primary: "#AA151B", secondary: "#F1BF00" },
 ];
+
+export interface F1DriverGridEntry {
+  code: string;
+  name: string;
+  teamCode: F1TeamKitCode;
+}
+
+/**
+ * Grid oficial de 22 pilotos F1 2026 alinhado ao TS1 (real-f1-drivers.ts).
+ */
+export const F1_DRIVERS_2026_GRID: F1DriverGridEntry[] = [
+  { code: "VER", name: "M.VERSTAPPEN", teamCode: "RBR" },
+  { code: "NOR", name: "L.NORRIS", teamCode: "MCL" },
+  { code: "PIA", name: "O.PIASTRI", teamCode: "MCL" },
+  { code: "LEC", name: "C.LECLERC", teamCode: "FER" },
+  { code: "HAM", name: "L.HAMILTON", teamCode: "FER" },
+  { code: "RUS", name: "G.RUSSELL", teamCode: "MER" },
+  { code: "ANT", name: "K.ANTONELLI", teamCode: "MER" },
+  { code: "ALO", name: "F.ALONSO", teamCode: "AST" },
+  { code: "SAI", name: "C.SAINZ", teamCode: "WIL" },
+  { code: "ALB", name: "A.ALBON", teamCode: "WIL" },
+  { code: "HAD", name: "I.HADJAR", teamCode: "RBR" },
+  { code: "GAS", name: "P.GASLY", teamCode: "ALP" },
+  { code: "STR", name: "L.STROLL", teamCode: "AST" },
+  { code: "HUL", name: "N.HULKENBERG", teamCode: "AUD" },
+  { code: "BOR", name: "G.BORTOLETO", teamCode: "AUD" },
+  { code: "BEA", name: "O.BEARMAN", teamCode: "HAA" },
+  { code: "OCO", name: "E.OCON", teamCode: "HAA" },
+  { code: "COL", name: "F.COLAPINTO", teamCode: "ALP" },
+  { code: "LAW", name: "L.LAWSON", teamCode: "RBA" },
+  { code: "LIN", name: "A.LINDBLAD", teamCode: "RBA" },
+  { code: "PER", name: "S.PEREZ", teamCode: "CAD" },
+  { code: "BOT", name: "V.BOTTAS", teamCode: "CAD" },
+];
+
+export function getF1TeamKitByCode(code: F1TeamKitCode): F1TeamKit {
+  return F1_TEAM_KITS_2026.find((k) => k.code === code) ?? F1_TEAM_KITS_2026[0];
+}

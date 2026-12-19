@@ -1,13 +1,26 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Camera, Download, Flag, Frame, Monitor, Sparkles, Trophy, Upload } from "lucide-react";
+import {
+  Camera,
+  Download,
+  Flag,
+  Frame,
+  Layers,
+  Loader2,
+  Monitor,
+  Sparkles,
+  Trophy,
+  Upload,
+} from "lucide-react";
 import type { ProjectGalleryItem } from "@/lib/project-gallery";
 import {
+  F1_DRIVERS_2026_GRID,
   F1_POSITION_OPTIONS,
   F1_TEAM_KITS_2026,
   GP_COUNTRY_COLOR_PRESETS,
   getDefaultPointsForPosition,
+  getF1TeamKitByCode,
   type F1TeamKit,
   type F1TeamKitCode,
 } from "@/lib/f1-team-kits";
@@ -630,6 +643,32 @@ export function BrandMockupExporter({
   const [gpColorPrimary, setGpColorPrimary] = useState<string>("#009C3B");
   const [gpColorSecondary, setGpColorSecondary] = useState<string>("#FFDF00");
 
+  // Batch GP 22-card generator state
+  const [showBatchPanel, setShowBatchPanel] = useState<boolean>(false);
+  const [batchAvatarBaseUrl, setBatchAvatarBaseUrl] = useState<string>(
+    "https://ts1-fantasy.vercel.app/avatar/pitwall_nocturne"
+  );
+  const [batchAvatarExt, setBatchAvatarExt] = useState<"webp" | "png">("webp");
+  const [batchOrderInput, setBatchOrderInput] = useState<string>(
+    F1_DRIVERS_2026_GRID.map((d) => d.code).join(", ")
+  );
+  const [batchPoleCode, setBatchPoleCode] = useState<string>("VER");
+  const [batchFastestCode, setBatchFastestCode] = useState<string>("NOR");
+  const [batchRunning, setBatchRunning] = useState<boolean>(false);
+  const [batchResults, setBatchResults] = useState<
+    Array<{
+      code: string;
+      name: string;
+      pos: number;
+      pts: number;
+      teamCode: F1TeamKitCode;
+      hasImage: boolean;
+      dataUrl: string;
+      fileName: string;
+    }>
+  >([]);
+  const [batchMissingCodes, setBatchMissingCodes] = useState<string[]>([]);
+
   const activeTemplate = useMemo(
     () => MOCKUP_TEMPLATES.find((t) => t.id === templateId) ?? MOCKUP_TEMPLATES[0],
     [templateId]
@@ -778,6 +817,116 @@ export function BrandMockupExporter({
     link.click();
   };
 
+  const loadImageSafe = (url: string): Promise<HTMLImageElement | null> =>
+    new Promise((resolve) => {
+      const src = resolveCanvasImageSrc(url);
+      if (!src) {
+        resolve(null);
+        return;
+      }
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+
+  const handleGenerateGpBatch = async () => {
+    setBatchRunning(true);
+    setBatchResults([]);
+    setBatchMissingCodes([]);
+
+    const cardTemplate =
+      MOCKUP_TEMPLATES.find((t) => t.id === "card-frame") ?? MOCKUP_TEMPLATES[3];
+    const cleanBase = batchAvatarBaseUrl.trim().replace(/\/+$/, "");
+    const codes = batchOrderInput
+      .toUpperCase()
+      .split(/[\s,;]+/)
+      .map((c) => c.trim())
+      .filter(Boolean);
+
+    const gridMap = new Map(F1_DRIVERS_2026_GRID.map((d) => [d.code, d]));
+    const orderedDrivers = codes
+      .map((code) => gridMap.get(code))
+      .filter((d): d is NonNullable<typeof d> => Boolean(d));
+
+    const offscreen = document.createElement("canvas");
+    const mime = exportFormat === "png" ? "image/png" : "image/jpeg";
+    const quality = exportFormat === "jpeg" ? 0.9 : undefined;
+    const ext = exportFormat === "png" ? "png" : "jpg";
+    const gpSlug = gpLabel
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+
+    const generated: typeof batchResults = [];
+    const missing: string[] = [];
+
+    for (let i = 0; i < orderedDrivers.length; i += 1) {
+      const driver = orderedDrivers[i];
+      const pos = i + 1;
+      const basePts = getDefaultPointsForPosition(pos);
+      const isPp = driver.code === batchPoleCode.toUpperCase();
+      const isFp = driver.code === batchFastestCode.toUpperCase();
+      const totalPts = basePts + (isPp ? 3 : 0) + (isFp ? 2 : 0);
+      const kit = getF1TeamKitByCode(driver.teamCode);
+
+      const avatarUrl = cleanBase ? `${cleanBase}/${driver.code}.${batchAvatarExt}` : "";
+      const img = avatarUrl ? await loadImageSafe(avatarUrl) : null;
+      if (!img) {
+        missing.push(driver.code);
+      }
+
+      renderMockupCanvas(offscreen, cardTemplate, img, {
+        badge: kit.defaultBadge,
+        headline: driver.name,
+        subtitle: `${gpLabel.toUpperCase()} · ${driver.code}`,
+        brandFooter,
+        accentColor: kit.primaryColor,
+        secondaryColor: kit.secondaryColor,
+        onPrimaryText: kit.onPrimaryText,
+        showOverlay: true,
+        teamCode: kit.code,
+        teamName: kit.name,
+        driverPosition: `P${pos}`,
+        cardPoints: String(totalPts),
+        hasPolePosition: isPp,
+        hasFastestLap: isFp,
+        gpLabel,
+        gpColorPrimary,
+        gpColorSecondary,
+      });
+
+      generated.push({
+        code: driver.code,
+        name: driver.name,
+        pos,
+        pts: totalPts,
+        teamCode: kit.code,
+        hasImage: Boolean(img),
+        dataUrl: offscreen.toDataURL(mime, quality),
+        fileName: `card-${gpSlug || "gp"}-p${String(pos).padStart(2, "0")}-${driver.code.toLowerCase()}.${ext}`,
+      });
+    }
+
+    setBatchResults(generated);
+    setBatchMissingCodes(missing);
+    setBatchRunning(false);
+  };
+
+  const handleDownloadAllBatch = () => {
+    batchResults.forEach((item, index) => {
+      window.setTimeout(() => {
+        const link = document.createElement("a");
+        link.href = item.dataUrl;
+        link.download = item.fileName;
+        link.click();
+      }, index * 180);
+    });
+  };
+
   return (
     <section className="border border-zinc-800 bg-zinc-900/40 p-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
@@ -849,9 +998,22 @@ export function BrandMockupExporter({
             <Trophy className="h-3.5 w-3.5 text-amber-400" />
             Kits Prontos das 11 Equipes F1 (Cards Pitwall Nocturne)
           </span>
-          <span className="text-[10px] text-zinc-400">
-            Clique em uma equipe para aplicar moldura, cores e acessórios do card automaticamente
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-zinc-400 hidden sm:inline">
+              Clique em uma equipe ou gere os 22 cards do GP em lote
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setTemplateId("card-frame");
+                setShowBatchPanel((v) => !v);
+              }}
+              className="inline-flex items-center gap-1.5 border border-amber-400/50 bg-amber-400/10 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-400/20 cursor-pointer"
+            >
+              <Layers className="h-3.5 w-3.5" />
+              {showBatchPanel ? "Ocultar Lote GP" : "Gerar Lote GP (22 Cards)"}
+            </button>
+          </div>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-1.5">
           {F1_TEAM_KITS_2026.map((kit) => {
@@ -1220,6 +1382,164 @@ export function BrandMockupExporter({
           </p>
         </div>
       </div>
+
+      {/* Gerador Automático em Lote Pós-GP (22 Cards) */}
+      {showBatchPanel && (
+        <div className="border border-amber-400/40 bg-zinc-950/80 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-2.5">
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                <Layers className="h-4 w-4" />
+                Gerador Automático em Lote Pós-GP (22 Pilotos)
+              </h3>
+              <p className="text-[11px] text-zinc-400 mt-0.5">
+                Usa o GP e as 2 cores do país configurados acima + fotos limpas em{" "}
+                <code className="text-zinc-300">/avatar/pitwall_nocturne/{"{CODE}"}.{batchAvatarExt}</code>.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {batchResults.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleDownloadAllBatch}
+                  className="inline-flex items-center gap-1.5 border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-100 hover:border-amber-400 cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Baixar Todos ({batchResults.length})
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={batchRunning}
+                onClick={handleGenerateGpBatch}
+                className="inline-flex items-center gap-1.5 bg-amber-400 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-300 disabled:opacity-50 cursor-pointer"
+              >
+                {batchRunning ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                {batchRunning ? "Renderizando 22 cards..." : "Gerar Lote do GP"}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <div className="md:col-span-6 space-y-1">
+              <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                URL Base das Fotos dos Pilotos
+              </label>
+              <input
+                type="text"
+                value={batchAvatarBaseUrl}
+                onChange={(e) => setBatchAvatarBaseUrl(e.target.value)}
+                className="w-full border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-200 outline-none focus:border-amber-400"
+              />
+            </div>
+            <div className="md:col-span-2 space-y-1">
+              <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                Extensão
+              </label>
+              <select
+                aria-label="Extensão das fotos"
+                value={batchAvatarExt}
+                onChange={(e) => setBatchAvatarExt(e.target.value as "webp" | "png")}
+                className="w-full border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-200 outline-none focus:border-amber-400"
+              >
+                <option value="webp">.webp</option>
+                <option value="png">.png</option>
+              </select>
+            </div>
+            <div className="md:col-span-2 space-y-1">
+              <label className="text-[10px] uppercase tracking-wider text-amber-300">
+                PP (Pole)
+              </label>
+              <select
+                aria-label="Piloto Pole Position"
+                value={batchPoleCode}
+                onChange={(e) => setBatchPoleCode(e.target.value)}
+                className="w-full border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-200 outline-none focus:border-amber-400"
+              >
+                <option value="">Nenhum</option>
+                {F1_DRIVERS_2026_GRID.map((d) => (
+                  <option key={d.code} value={d.code}>
+                    {d.code} · {d.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="md:col-span-2 space-y-1">
+              <label className="text-[10px] uppercase tracking-wider text-purple-300">
+                FP (Volta Rápida)
+              </label>
+              <select
+                aria-label="Piloto Volta mais rápida"
+                value={batchFastestCode}
+                onChange={(e) => setBatchFastestCode(e.target.value)}
+                className="w-full border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-200 outline-none focus:border-amber-400"
+              >
+                <option value="">Nenhum</option>
+                {F1_DRIVERS_2026_GRID.map((d) => (
+                  <option key={d.code} value={d.code}>
+                    {d.code} · {d.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+              Ordem de Chegada (P1 até P22 — códigos de 3 letras separados por vírgula)
+            </label>
+            <textarea
+              rows={2}
+              value={batchOrderInput}
+              onChange={(e) => setBatchOrderInput(e.target.value)}
+              className="w-full border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-200 outline-none focus:border-amber-400"
+            />
+          </div>
+
+          {batchMissingCodes.length > 0 && (
+            <div className="border border-amber-500/40 bg-amber-950/30 px-3 py-2 text-[11px] text-amber-200">
+              <strong>Fotos não encontradas ({batchMissingCodes.length}):</strong>{" "}
+              {batchMissingCodes.join(", ")}. Os cards desses pilotos foram gerados com o fundo
+              Noir da equipe como fallback.
+            </div>
+          )}
+
+          {batchResults.length > 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2 pt-1">
+              {batchResults.map((item) => (
+                <div
+                  key={item.code}
+                  className="border border-zinc-800 bg-zinc-900/60 p-1.5 flex flex-col gap-1"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={item.dataUrl}
+                    alt={item.name}
+                    className="w-full aspect-[3/4] object-cover border border-zinc-800"
+                  />
+                  <div className="flex items-center justify-between text-[10px] text-zinc-300">
+                    <span className="font-bold">
+                      P{item.pos} · {item.code}
+                    </span>
+                    <span className="text-amber-300">{item.pts}pts</span>
+                  </div>
+                  <a
+                    href={item.dataUrl}
+                    download={item.fileName}
+                    className="text-center border border-zinc-700 bg-zinc-950 py-0.5 text-[10px] text-zinc-200 hover:border-amber-400"
+                  >
+                    Baixar
+                  </a>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }
