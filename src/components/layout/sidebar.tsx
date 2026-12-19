@@ -24,6 +24,7 @@ import {
   Newspaper,
   Clapperboard,
   Bot,
+  LayoutTemplate,
 } from "lucide-react";
 import { setActiveProjectAction } from "@/app/actions/project-context";
 import { BRAND_CONFIG } from "@/lib/brand-config";
@@ -94,6 +95,7 @@ const navGroups: NavGroup[] = [
         moduleId: "graphic-studio",
       },
       { href: "/gallery", label: "Galeria de Imagens", icon: Images },
+      { href: "/pages", label: "Páginas & Layout", icon: LayoutTemplate },
       { href: "/social", label: "5. Social Hub", icon: Share2, moduleId: "social" },
     ],
   },
