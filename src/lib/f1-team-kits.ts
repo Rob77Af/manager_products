@@ -200,7 +200,7 @@ export const F1_DRIVERS_2026_GRID: F1DriverGridEntry[] = [
   { code: "HUL", name: "N.HULKENBERG", teamCode: "AUD" },
   { code: "BOR", name: "G.BORTOLETO", teamCode: "AUD" },
   { code: "BEA", name: "O.BEARMAN", teamCode: "HAA" },
-  { code: "OCO", name: "E.OCON", teamCode: "HAA" },
+  { code: "CAM", name: "CAM", teamCode: "HAA" },
   { code: "COL", name: "F.COLAPINTO", teamCode: "ALP" },
   { code: "LAW", name: "L.LAWSON", teamCode: "RBA" },
   { code: "LIN", name: "A.LINDBLAD", teamCode: "RBA" },
