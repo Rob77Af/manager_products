@@ -20,13 +20,28 @@ const [, , command, ...args] = process.argv;
 
 const sql = postgres(connectionString, { prepare: false });
 
+function stripBase64(value) {
+  if (typeof value === "string" && value.startsWith("data:") && value.length > 200) {
+    return "[omitted base64 data URL]";
+  }
+  if (Array.isArray(value)) return value.map(stripBase64);
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = stripBase64(v);
+    }
+    return out;
+  }
+  return value;
+}
+
 async function main() {
   if (command === "list") {
-    const projects = await sql`
-      SELECT id, slug, name, base_url, is_active, metadata
+    const projects = (await sql`
+      SELECT id, slug, name, base_url, is_active, (metadata::jsonb - 'homeBackgroundImageUrl') AS metadata
       FROM projects
       ORDER BY name ASC
-    `;
+    `).map((p) => ({ ...p, metadata: stripBase64(p.metadata) }));
 
     const pendingTasks = await sql`
       SELECT
