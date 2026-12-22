@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Manager Products">
+  <rect width="512" height="512" fill="#09090B" />
+  <rect x="44" y="44" width="424" height="424" fill="#09090B" stroke="#27272A" stroke-width="10" />
+  <rect x="44" y="44" width="424" height="16" fill="#4F46E5" />
+  <!-- Monograma MP geométrico de cantos retos -->
+  <g transform="translate(0 8)">
+    <!-- M (Branco) -->
+    <path
+      d="M 104 352 V 160 H 152 L 200 250 L 248 160 H 296 V 352 H 254 V 230 L 214 306 H 186 L 146 230 V 352 Z"
+      fill="#FFFFFF"
+    />
+    <!-- P (Indigo Accent #4F46E5) -->
+    <path
+      d="M 320 352 V 160 H 404 C 430 160 446 176 446 202 V 242 C 446 268 430 284 404 284 H 362 V 352 Z M 362 198 V 246 H 398 C 404 246 408 242 408 236 V 208 C 408 202 404 198 398 198 Z"
+      fill="#4F46E5"
+    />
+  </g>
+</svg>
