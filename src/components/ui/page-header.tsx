@@ -19,8 +19,8 @@ export function PageHeader({
   actions,
 }: PageHeaderProps) {
   return (
-    <header className="flex flex-col gap-4 border-b border-zinc-800/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
-      <div className="space-y-1.5 min-w-0">
+    <header className="flex flex-col gap-4 border-b border-zinc-800/80 pb-5 xl:flex-row xl:flex-wrap xl:items-end xl:justify-between">
+      <div className="space-y-1.5 min-w-0 flex-1 basis-[280px]">
         {projectBadge && (
           <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
             <span className="uppercase tracking-wider text-[10px] font-semibold text-zinc-500">
@@ -39,7 +39,7 @@ export function PageHeader({
       </div>
 
       {actions && (
-        <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>
+        <div className="flex flex-wrap items-center gap-2 max-w-full">{actions}</div>
       )}
     </header>
   );
