@@ -1,9 +1,11 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import {
   Blocks,
   Check,
+  CopyPlus,
+  Download,
   ExternalLink,
   Image as ImageIcon,
   LayoutTemplate,
@@ -14,10 +16,12 @@ import {
   Sparkles,
   Trash2,
   Type,
+  Upload,
 } from "lucide-react";
 import {
   createCustomSitePageAction,
   deleteCustomSitePageAction,
+  duplicateSitePageAction,
   saveSitePageConfigAction,
 } from "@/app/actions/site-pages";
 import type { ProjectGalleryItem } from "@/lib/project-gallery";
@@ -25,15 +29,19 @@ import {
   ARTISTIC_PRESETS,
   DEFAULT_PAGE_STYLE,
   PAGE_FONT_OPTIONS,
+  PAGE_STARTER_TEMPLATES,
   TITLE_POSITION_OPTIONS,
+  sanitizeBlocks,
+  sanitizePageStyle,
+  isValidTitlePosition,
   type BackgroundPositionKey,
   type BackgroundSizeKey,
   type ContentMaxWidthKey,
   type ManagedPageBlock,
   type ManagedPageConfig,
   type ManagedPageStyle,
-  type ManagedPageTemplate,
   type PageFontId,
+  type StarterTemplateId,
   type TitlePosition,
   type TitleSizeKey,
   type TitleTrackingKey,
@@ -67,13 +75,19 @@ export function SitePagesManager({
   const [activeTab, setActiveTab] = useState<InspectorTab>("hero");
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const importFileRef = useRef<HTMLInputElement | null>(null);
 
   // Create custom page drawer
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newSlug, setNewSlug] = useState("");
   const [newLabel, setNewLabel] = useState("");
   const [newTitle, setNewTitle] = useState("");
-  const [newTemplate, setNewTemplate] = useState<ManagedPageTemplate>("clean-hero");
+  const [newStarterId, setNewStarterId] = useState<StarterTemplateId>("blank");
+
+  // Duplicate page drawer
+  const [showDuplicateForm, setShowDuplicateForm] = useState(false);
+  const [dupSlug, setDupSlug] = useState("");
+  const [dupLabel, setDupLabel] = useState("");
 
   const activePage = useMemo(
     () => pages.find((p) => p.path === selectedPath) ?? pages[0],
@@ -112,6 +126,7 @@ export function SitePagesManager({
     setDraftPublished(page.published);
     setDraftStyle({ ...DEFAULT_PAGE_STYLE, ...(page.style ?? {}) });
     setDraftBlocks(Array.isArray(page.blocks) ? page.blocks : []);
+    setShowDuplicateForm(false);
     setFeedback(null);
   };
 
@@ -165,8 +180,7 @@ export function SitePagesManager({
         label: newLabel || newSlug,
         title: newTitle || newLabel || newSlug.toUpperCase(),
         showNavbar: true,
-        titlePosition: "center",
-        template: newTemplate,
+        starterTemplateId: newStarterId,
       });
 
       if (!res.ok) {
@@ -179,10 +193,39 @@ export function SitePagesManager({
       setNewSlug("");
       setNewLabel("");
       setNewTitle("");
+      setNewStarterId("blank");
       selectPage(res.page);
       setFeedback({
         type: "ok",
-        text: `Página estática criada em ${res.page.path}. Personalize fontes, textos, imagens e blocos abaixo.`,
+        text: `Página estática criada em ${res.page.path} com ${res.page.blocks.length} blocos iniciais.`,
+      });
+    });
+  };
+
+  const handleDuplicatePage = () => {
+    if (!activePage) return;
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await duplicateSitePageAction({
+        projectId,
+        sourcePath: activePage.path,
+        newSlug: dupSlug,
+        newLabel: dupLabel || `${activePage.label} (Cópia)`,
+      });
+
+      if (!res.ok) {
+        setFeedback({ type: "err", text: res.error });
+        return;
+      }
+
+      setPages(res.pages);
+      setShowDuplicateForm(false);
+      setDupSlug("");
+      setDupLabel("");
+      selectPage(res.page);
+      setFeedback({
+        type: "ok",
+        text: `Página clonada com sucesso em ${res.page.path}.`,
       });
     });
   };
@@ -203,6 +246,61 @@ export function SitePagesManager({
     });
   };
 
+  const handleExportJson = () => {
+    if (!activePage) return;
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      sourcePath: activePage.path,
+      eyebrow: draftEyebrow,
+      title: draftTitle,
+      subtitle: draftSubtitle,
+      backgroundImageUrl: draftBgUrl.trim() || null,
+      showNavbar: draftShowNavbar,
+      showAuthBar: draftShowAuthBar,
+      showFooter: draftShowFooter,
+      titlePosition: draftTitlePosition,
+      style: draftStyle,
+      blocks: draftBlocks,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const safeName = activePage.path === "/" ? "home" : activePage.path.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
+    a.download = `pagina-${projectSlug}-${safeName}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setFeedback({ type: "ok", text: "Layout exportado em JSON. Você pode importá-lo em qualquer página ou projeto." });
+  };
+
+  const handleImportJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as Record<string, unknown>;
+      if (typeof parsed.eyebrow === "string") setDraftEyebrow(parsed.eyebrow);
+      if (typeof parsed.title === "string") setDraftTitle(parsed.title);
+      if (typeof parsed.subtitle === "string") setDraftSubtitle(parsed.subtitle);
+      if (typeof parsed.backgroundImageUrl === "string") setDraftBgUrl(parsed.backgroundImageUrl);
+      if (parsed.backgroundImageUrl === null) setDraftBgUrl("");
+      if (typeof parsed.showNavbar === "boolean") setDraftShowNavbar(parsed.showNavbar);
+      if (typeof parsed.showAuthBar === "boolean") setDraftShowAuthBar(parsed.showAuthBar);
+      if (typeof parsed.showFooter === "boolean") setDraftShowFooter(parsed.showFooter);
+      if (isValidTitlePosition(parsed.titlePosition)) setDraftTitlePosition(parsed.titlePosition);
+      if (parsed.style) setDraftStyle(sanitizePageStyle(parsed.style, draftStyle));
+      if (Array.isArray(parsed.blocks)) setDraftBlocks(sanitizeBlocks(parsed.blocks));
+      setFeedback({
+        type: "ok",
+        text: "JSON importado no rascunho! Revise no Preview ao Vivo e clique em 'Salvar e Publicar'.",
+      });
+    } catch {
+      setFeedback({ type: "err", text: "Arquivo JSON inválido para layout de página." });
+    } finally {
+      if (importFileRef.current) importFileRef.current.value = "";
+    }
+  };
+
   const tabs: Array<{ id: InspectorTab; label: string; icon: typeof Type; badge?: number }> = [
     { id: "hero", label: "Hero & Textos", icon: Type },
     { id: "typography", label: "Fontes & Cores", icon: Palette },
@@ -220,9 +318,8 @@ export function SitePagesManager({
             Estúdio de Páginas — {projectName}
           </h1>
           <p className="text-xs text-zinc-400 mt-1">
-            Controle artístico completo (fontes, cores, textos, imagens, overlay e blocos) para
-            páginas estáticas como a Home (<code className="text-amber-300">/</code>) e novas rotas{" "}
-            <code className="text-amber-300">/p/[slug]</code> via{" "}
+            Page Builder visual completo (11 blocos arrastáveis, templates prontos, clonagem, fontes,
+            cores e imagens) sincronizado via{" "}
             <code className="text-zinc-300">/api/v1/projects/{projectSlug}/site-config</code>.
           </p>
         </div>
@@ -249,9 +346,9 @@ export function SitePagesManager({
         </div>
       )}
 
-      {/* Create Custom Page Drawer */}
+      {/* Create Custom Page Drawer with Starter Templates */}
       {showCreateForm && (
-        <div className="border border-amber-400/40 bg-zinc-900/70 p-4 space-y-3">
+        <div className="border border-amber-400/40 bg-zinc-900/70 p-4 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-amber-300">
               Criar Nova Página Estática (/p/[slug])
@@ -264,7 +361,7 @@ export function SitePagesManager({
               Cancelar
             </button>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="space-y-1">
               <label className="text-[10px] uppercase tracking-wider text-zinc-400">
                 Slug da URL (/p/...)
@@ -301,21 +398,36 @@ export function SitePagesManager({
                 className="w-full border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-amber-400"
               />
             </div>
-            <div className="space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-zinc-400">
-                Template inicial
-              </label>
-              <select
-                aria-label="Template inicial"
-                value={newTemplate}
-                onChange={(e) => setNewTemplate(e.target.value as ManagedPageTemplate)}
-                className="w-full border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-amber-400"
-              >
-                <option value="clean-hero">Clean Hero (Tela Cheia)</option>
-                <option value="editorial">Editorial (Com Blocos)</option>
-              </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[10px] uppercase tracking-wider text-zinc-400 block">
+              Template Inicial (com blocos prontos para editar)
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+              {PAGE_STARTER_TEMPLATES.map((tpl) => {
+                const selected = newStarterId === tpl.id;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => setNewStarterId(tpl.id)}
+                    className={`border p-2.5 text-left transition-colors cursor-pointer ${
+                      selected
+                        ? "border-amber-400 bg-amber-400/15"
+                        : "border-zinc-800 bg-zinc-950 hover:border-zinc-600"
+                    }`}
+                  >
+                    <div className="text-[11px] font-semibold text-zinc-100">{tpl.name}</div>
+                    <div className="text-[10px] text-zinc-400 mt-0.5 line-clamp-2">
+                      {tpl.description}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
+
           <div className="flex justify-end">
             <button
               type="button"
@@ -363,7 +475,14 @@ export function SitePagesManager({
                       {p.kind === "existing" ? "Nativa" : "Nova"}
                     </span>
                   </div>
-                  <div className="text-[10px] text-zinc-400 mt-0.5 truncate">{p.path}</div>
+                  <div className="flex items-center justify-between text-[10px] text-zinc-400 mt-0.5">
+                    <span className="truncate">{p.path}</span>
+                    {p.blocks.length > 0 && (
+                      <span className="text-[9px] text-amber-300 shrink-0 ml-1">
+                        {p.blocks.length} blk
+                      </span>
+                    )}
+                  </div>
                 </button>
               );
             })}
@@ -383,13 +502,47 @@ export function SitePagesManager({
                     Rota: <span className="text-amber-300">{activePage.path}</span>
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <input
+                    ref={importFileRef}
+                    type="file"
+                    accept="application/json"
+                    onChange={handleImportJson}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleExportJson}
+                    title="Exportar JSON desta página"
+                    className="inline-flex items-center gap-1 border border-zinc-700 px-2 py-1.5 text-[11px] text-zinc-300 hover:border-amber-400 cursor-pointer"
+                  >
+                    <Download className="h-3 w-3" />
+                    JSON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => importFileRef.current?.click()}
+                    title="Importar JSON para esta página"
+                    className="inline-flex items-center gap-1 border border-zinc-700 px-2 py-1.5 text-[11px] text-zinc-300 hover:border-amber-400 cursor-pointer"
+                  >
+                    <Upload className="h-3 w-3" />
+                    Importar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowDuplicateForm((v) => !v)}
+                    title="Duplicar página como nova rota /p/slug"
+                    className="inline-flex items-center gap-1 border border-zinc-700 px-2 py-1.5 text-[11px] text-zinc-200 hover:border-amber-400 cursor-pointer"
+                  >
+                    <CopyPlus className="h-3 w-3 text-amber-400" />
+                    Clonar
+                  </button>
                   {cleanBaseUrl && (
                     <a
                       href={`${cleanBaseUrl}${activePage.path}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 border border-zinc-700 px-2.5 py-1.5 text-[11px] text-zinc-200 hover:border-amber-400"
+                      className="inline-flex items-center gap-1 border border-zinc-700 px-2 py-1.5 text-[11px] text-zinc-200 hover:border-amber-400"
                     >
                       <ExternalLink className="h-3 w-3" />
                       Abrir
@@ -400,14 +553,55 @@ export function SitePagesManager({
                       type="button"
                       disabled={isPending}
                       onClick={() => handleDeleteCustomPage(activePage.path)}
-                      className="inline-flex items-center gap-1 border border-red-500/40 px-2.5 py-1.5 text-[11px] text-red-300 hover:bg-red-950/50 cursor-pointer"
+                      className="inline-flex items-center gap-1 border border-red-500/40 px-2 py-1.5 text-[11px] text-red-300 hover:bg-red-950/50 cursor-pointer"
                     >
                       <Trash2 className="h-3 w-3" />
-                      Excluir
                     </button>
                   )}
                 </div>
               </div>
+
+              {/* Duplicate Inline Bar */}
+              {showDuplicateForm && (
+                <div className="border border-amber-400/40 bg-zinc-950 p-3 space-y-2">
+                  <div className="text-[10px] uppercase tracking-wider text-amber-300 font-semibold">
+                    Clonar &ldquo;{activePage.label}&rdquo; para nova rota /p/[slug]
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={dupSlug}
+                      onChange={(e) => setDupSlug(e.target.value)}
+                      placeholder="Novo slug (ex: campanha-v2)"
+                      className="border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-amber-400"
+                    />
+                    <input
+                      type="text"
+                      value={dupLabel}
+                      onChange={(e) => setDupLabel(e.target.value)}
+                      placeholder="Nome interno da cópia"
+                      className="border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-amber-400"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowDuplicateForm(false)}
+                      className="text-xs text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isPending || !dupSlug.trim()}
+                      onClick={handleDuplicatePage}
+                      className="bg-amber-400 px-3 py-1 text-xs font-semibold text-zinc-950 hover:bg-amber-300 disabled:opacity-50 cursor-pointer"
+                    >
+                      Confirmar Clone
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Tabs */}
               <div className="grid grid-cols-4 gap-1 border-b border-zinc-800 pb-2">
@@ -924,8 +1118,7 @@ export function SitePagesManager({
               {/* Save Footer */}
               <div className="pt-3 border-t border-zinc-800 flex items-center justify-between gap-2">
                 <span className="text-[11px] text-zinc-500">
-                  Alterações sincronizam imediatamente via API{" "}
-                  <code className="text-zinc-400">site-config</code>.
+                  Sincroniza via API <code className="text-zinc-400">site-config</code>.
                 </span>
                 <button
                   type="button"

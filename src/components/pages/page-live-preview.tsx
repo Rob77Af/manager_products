@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Eye, Monitor, Smartphone } from "lucide-react";
+import { ChevronDown, Eye, Monitor, PlayCircle, Smartphone } from "lucide-react";
 import {
   buildGoogleFontsUrl,
+  parseVideoEmbedUrl,
   type ContentMaxWidthKey,
   type ManagedPageBlock,
   type ManagedPageStyle,
@@ -118,9 +119,9 @@ export function PageLivePreview({
   blocks,
 }: PageLivePreviewProps) {
   const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
+  const [openFaq, setOpenFaq] = useState<Record<string, boolean>>({});
   const isMobile = viewport === "mobile";
 
-  // Dynamically load selected Google Fonts into document <head> so the preview renders real fonts
   const blockFonts = blocks
     .map((b) => (typeof b.data?.fontFamily === "string" ? (b.data.fontFamily as PageFontId) : null))
     .filter(Boolean);
@@ -159,7 +160,9 @@ export function PageLivePreview({
             type="button"
             onClick={() => setViewport("desktop")}
             className={`inline-flex items-center gap-1 px-2 py-1 text-[10px] cursor-pointer ${
-              !isMobile ? "bg-amber-400 text-zinc-950 font-semibold" : "text-zinc-400 hover:text-zinc-200"
+              !isMobile
+                ? "bg-amber-400 text-zinc-950 font-semibold"
+                : "text-zinc-400 hover:text-zinc-200"
             }`}
           >
             <Monitor className="h-3 w-3" />
@@ -169,7 +172,9 @@ export function PageLivePreview({
             type="button"
             onClick={() => setViewport("mobile")}
             className={`inline-flex items-center gap-1 px-2 py-1 text-[10px] cursor-pointer ${
-              isMobile ? "bg-amber-400 text-zinc-950 font-semibold" : "text-zinc-400 hover:text-zinc-200"
+              isMobile
+                ? "bg-amber-400 text-zinc-950 font-semibold"
+                : "text-zinc-400 hover:text-zinc-200"
             }`}
           >
             <Smartphone className="h-3 w-3" />
@@ -178,7 +183,7 @@ export function PageLivePreview({
         </div>
       </div>
 
-      <div className="flex justify-center bg-zinc-900/50 border border-zinc-800/80 p-2 max-h-[680px] overflow-y-auto">
+      <div className="flex justify-center bg-zinc-900/50 border border-zinc-800/80 p-2 max-h-[700px] overflow-y-auto">
         <div
           className={`w-full border border-zinc-800 overflow-hidden flex flex-col transition-all ${
             isMobile ? "max-w-[360px]" : "max-w-full"
@@ -214,7 +219,7 @@ export function PageLivePreview({
 
           {/* Hero Stage */}
           <div
-            className={`relative w-full min-h-[280px] sm:min-h-[340px] bg-no-repeat flex p-6 ${getPreviewPositionClasses(
+            className={`relative w-full min-h-[260px] sm:min-h-[320px] bg-no-repeat flex p-6 ${getPreviewPositionClasses(
               titlePosition
             )}`}
             style={{
@@ -285,6 +290,7 @@ export function PageLivePreview({
             <div className="flex flex-col">
               {blocks.map((block) => {
                 const d = block.data || {};
+
                 if (block.type === "text") {
                   const align =
                     d.align === "center"
@@ -299,7 +305,9 @@ export function PageLivePreview({
                       style={{
                         backgroundColor: String(d.backgroundColor || "#0A0A0A"),
                         color: String(d.textColor || "#FFFFFF"),
-                        fontFamily: d.fontFamily ? `"${String(d.fontFamily)}", sans-serif` : undefined,
+                        fontFamily: d.fontFamily
+                          ? `"${String(d.fontFamily)}", sans-serif`
+                          : undefined,
                       }}
                     >
                       {Boolean(d.eyebrow) && (
@@ -359,7 +367,7 @@ export function PageLivePreview({
                             aspectClass || "h-32"
                           }`}
                         >
-                          Selecione uma imagem no bloco
+                          Selecione uma imagem
                         </div>
                       )}
                       {Boolean(d.caption) && (
@@ -382,7 +390,7 @@ export function PageLivePreview({
                   const bg = String(d.bgColor || style.accentColor);
                   const fg = String(d.textColor || "#000000");
                   return (
-                    <div key={block.id} className={`px-6 py-4 flex ${justify}`}>
+                    <div key={block.id} className={`px-6 py-3 flex ${justify}`}>
                       <span
                         className="inline-block px-5 py-2 text-xs font-bold uppercase tracking-wider"
                         style={
@@ -452,6 +460,366 @@ export function PageLivePreview({
                           </span>
                         )}
                       </div>
+                    </section>
+                  );
+                }
+
+                if (block.type === "cards") {
+                  const items = Array.isArray(d.items)
+                    ? (d.items as Array<Record<string, unknown>>)
+                    : [];
+                  const cols = isMobile
+                    ? "grid-cols-1"
+                    : Number(d.columns) === 2
+                      ? "grid-cols-2"
+                      : Number(d.columns) === 4
+                        ? "grid-cols-4"
+                        : "grid-cols-3";
+                  return (
+                    <section
+                      key={block.id}
+                      className="px-6 py-6 space-y-3"
+                      style={{ backgroundColor: String(d.backgroundColor || "#000000") }}
+                    >
+                      {(Boolean(d.eyebrow) || Boolean(d.heading)) && (
+                        <div>
+                          {Boolean(d.eyebrow) && (
+                            <div
+                              className="text-[9px] font-bold uppercase tracking-[0.2em]"
+                              style={{ color: style.accentColor }}
+                            >
+                              {String(d.eyebrow)}
+                            </div>
+                          )}
+                          {Boolean(d.heading) && (
+                            <h2
+                              className="text-base font-bold text-white"
+                              style={{ fontFamily: `"${style.headingFont}", sans-serif` }}
+                            >
+                              {String(d.heading)}
+                            </h2>
+                          )}
+                        </div>
+                      )}
+                      <div className={`grid ${cols} gap-3`}>
+                        {items.map((it, idx) => (
+                          <div
+                            key={String(it.id ?? idx)}
+                            className="border border-zinc-800 overflow-hidden flex flex-col"
+                            style={{ backgroundColor: String(d.cardBgColor || "#0E0E10") }}
+                          >
+                            {it.imageUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={String(it.imageUrl)}
+                                alt={String(it.title || "")}
+                                className="w-full aspect-video object-cover"
+                              />
+                            ) : (
+                              <div className="w-full aspect-video bg-zinc-900/70 border-b border-zinc-800 flex items-center justify-center text-[9px] text-zinc-600">
+                                Imagem
+                              </div>
+                            )}
+                            <div className="p-3 space-y-1 flex-1 flex flex-col">
+                              {Boolean(it.eyebrow) && (
+                                <span
+                                  className="text-[8px] font-bold uppercase tracking-wider"
+                                  style={{ color: style.accentColor }}
+                                >
+                                  {String(it.eyebrow)}
+                                </span>
+                              )}
+                              <div
+                                className="text-xs font-bold text-white"
+                                style={{ fontFamily: `"${style.headingFont}", sans-serif` }}
+                              >
+                                {String(it.title || "Card")}
+                              </div>
+                              {Boolean(it.description) && (
+                                <p className="text-[10px] text-zinc-400 leading-relaxed flex-1">
+                                  {String(it.description)}
+                                </p>
+                              )}
+                              {Boolean(it.ctaLabel) && (
+                                <span
+                                  className="inline-block pt-1 text-[9px] font-bold uppercase tracking-wider"
+                                  style={{ color: style.accentColor }}
+                                >
+                                  {String(it.ctaLabel)} →
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  );
+                }
+
+                if (block.type === "gallery") {
+                  const items = Array.isArray(d.items)
+                    ? (d.items as Array<Record<string, unknown>>)
+                    : [];
+                  const cols = isMobile
+                    ? "grid-cols-2"
+                    : Number(d.columns) === 2
+                      ? "grid-cols-2"
+                      : Number(d.columns) === 4
+                        ? "grid-cols-4"
+                        : "grid-cols-3";
+                  const aspect =
+                    d.aspectRatio === "4:3"
+                      ? "aspect-[4/3]"
+                      : d.aspectRatio === "1:1"
+                        ? "aspect-square"
+                        : "aspect-video";
+                  return (
+                    <section
+                      key={block.id}
+                      className="px-6 py-6 space-y-3"
+                      style={{ backgroundColor: String(d.backgroundColor || "#000000") }}
+                    >
+                      {Boolean(d.heading) && (
+                        <h2
+                          className="text-base font-bold text-white"
+                          style={{ fontFamily: `"${style.headingFont}", sans-serif` }}
+                        >
+                          {String(d.heading)}
+                        </h2>
+                      )}
+                      <div className={`grid ${cols} gap-2`}>
+                        {items.map((it, idx) => (
+                          <div key={String(it.id ?? idx)} className="space-y-1">
+                            {it.imageUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={String(it.imageUrl)}
+                                alt={String(it.caption || "")}
+                                className={`w-full object-cover ${aspect}`}
+                              />
+                            ) : (
+                              <div
+                                className={`w-full border border-dashed border-zinc-800 bg-zinc-900/50 flex items-center justify-center text-[9px] text-zinc-600 ${aspect}`}
+                              >
+                                Foto #{idx + 1}
+                              </div>
+                            )}
+                            {Boolean(it.caption) && (
+                              <div className="text-[9px] text-zinc-400 truncate">
+                                {String(it.caption)}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  );
+                }
+
+                if (block.type === "video") {
+                  const parsed = parseVideoEmbedUrl(String(d.videoUrl || ""));
+                  const widthClass =
+                    d.width === "full"
+                      ? "w-full"
+                      : d.width === "medium"
+                        ? "max-w-[72%] mx-auto px-4 py-5"
+                        : "w-full px-6 py-5";
+                  return (
+                    <section
+                      key={block.id}
+                      style={{ backgroundColor: String(d.backgroundColor || "#000000") }}
+                    >
+                      <div className={`${widthClass} space-y-2`}>
+                        {Boolean(d.heading) && (
+                          <h2
+                            className="text-base font-bold text-white"
+                            style={{ fontFamily: `"${style.headingFont}", sans-serif` }}
+                          >
+                            {String(d.heading)}
+                          </h2>
+                        )}
+                        {parsed ? (
+                          parsed.kind === "iframe" ? (
+                            <div className="aspect-video w-full border border-zinc-800 bg-black">
+                              <iframe
+                                src={parsed.src}
+                                title={String(d.heading || "Vídeo")}
+                                className="w-full h-full"
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                allowFullScreen
+                              />
+                            </div>
+                          ) : (
+                            <video
+                              src={parsed.src}
+                              controls
+                              className="w-full aspect-video border border-zinc-800 bg-black"
+                            />
+                          )
+                        ) : (
+                          <div className="aspect-video w-full border border-dashed border-zinc-700 bg-zinc-900/60 flex flex-col items-center justify-center gap-1 text-[10px] text-zinc-500">
+                            <PlayCircle className="h-6 w-6 text-amber-400/70" />
+                            <span>Cole um link YouTube, Vimeo ou MP4</span>
+                          </div>
+                        )}
+                        {Boolean(d.caption) && (
+                          <p className="text-[10px] text-zinc-400 text-center">
+                            {String(d.caption)}
+                          </p>
+                        )}
+                      </div>
+                    </section>
+                  );
+                }
+
+                if (block.type === "banner") {
+                  const align =
+                    d.align === "left"
+                      ? "items-start text-left"
+                      : d.align === "right"
+                        ? "items-end text-right"
+                        : "items-center text-center";
+                  const opacity = Number(d.overlayOpacity ?? 45);
+                  return (
+                    <section
+                      key={block.id}
+                      className={`relative px-6 py-8 flex flex-col gap-2 bg-cover bg-center ${align}`}
+                      style={{
+                        backgroundColor: String(d.backgroundColor || "#141417"),
+                        backgroundImage: d.backgroundImageUrl
+                          ? `url("${String(d.backgroundImageUrl)}")`
+                          : undefined,
+                        color: String(d.textColor || "#FFFFFF"),
+                      }}
+                    >
+                      {Boolean(d.backgroundImageUrl) && opacity > 0 && (
+                        <div
+                          className="absolute inset-0 pointer-events-none"
+                          style={{ backgroundColor: `rgba(0,0,0,${opacity / 100})` }}
+                        />
+                      )}
+                      <div className="relative z-10 max-w-xl space-y-1.5">
+                        {Boolean(d.eyebrow) && (
+                          <div
+                            className="text-[9px] font-bold uppercase tracking-[0.2em]"
+                            style={{ color: style.accentColor }}
+                          >
+                            {String(d.eyebrow)}
+                          </div>
+                        )}
+                        {Boolean(d.heading) && (
+                          <h2
+                            className="text-lg font-bold"
+                            style={{ fontFamily: `"${style.headingFont}", sans-serif` }}
+                          >
+                            {String(d.heading)}
+                          </h2>
+                        )}
+                        {Boolean(d.body) && (
+                          <p className="text-xs opacity-90">{String(d.body)}</p>
+                        )}
+                        {Boolean(d.ctaLabel) && (
+                          <span
+                            className="inline-block mt-2 px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-black"
+                            style={{ backgroundColor: style.accentColor }}
+                          >
+                            {String(d.ctaLabel)}
+                          </span>
+                        )}
+                      </div>
+                    </section>
+                  );
+                }
+
+                if (block.type === "faq") {
+                  const items = Array.isArray(d.items)
+                    ? (d.items as Array<Record<string, unknown>>)
+                    : [];
+                  return (
+                    <section
+                      key={block.id}
+                      className="px-6 py-6 space-y-3"
+                      style={{ backgroundColor: String(d.backgroundColor || "#0A0A0A") }}
+                    >
+                      <div>
+                        {Boolean(d.eyebrow) && (
+                          <div
+                            className="text-[9px] font-bold uppercase tracking-[0.2em]"
+                            style={{ color: style.accentColor }}
+                          >
+                            {String(d.eyebrow)}
+                          </div>
+                        )}
+                        {Boolean(d.heading) && (
+                          <h2
+                            className="text-base font-bold text-white"
+                            style={{ fontFamily: `"${style.headingFont}", sans-serif` }}
+                          >
+                            {String(d.heading)}
+                          </h2>
+                        )}
+                      </div>
+                      <div className="divide-y divide-zinc-800 border border-zinc-800">
+                        {items.map((it, idx) => {
+                          const key = `${block.id}_${String(it.id ?? idx)}`;
+                          const isOpen = Boolean(openFaq[key]);
+                          return (
+                            <div key={key} className="bg-zinc-950/70">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOpenFaq((prev) => ({ ...prev, [key]: !prev[key] }))
+                                }
+                                className="w-full px-3 py-2.5 flex items-center justify-between text-left text-xs font-semibold text-zinc-100 cursor-pointer"
+                              >
+                                <span>{String(it.question || "Pergunta")}</span>
+                                <ChevronDown
+                                  className={`h-3.5 w-3.5 text-zinc-400 transition-transform ${
+                                    isOpen ? "rotate-180" : ""
+                                  }`}
+                                />
+                              </button>
+                              {isOpen && (
+                                <div className="px-3 pb-3 text-[11px] text-zinc-400 whitespace-pre-line">
+                                  {String(it.answer || "")}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  );
+                }
+
+                if (block.type === "stats") {
+                  const items = Array.isArray(d.items)
+                    ? (d.items as Array<Record<string, unknown>>)
+                    : [];
+                  return (
+                    <section
+                      key={block.id}
+                      className={`px-6 py-5 border-y border-zinc-800 grid ${
+                        isMobile ? "grid-cols-2" : "grid-cols-4"
+                      } gap-3 text-center`}
+                      style={{ backgroundColor: String(d.backgroundColor || "#0A0A0A") }}
+                    >
+                      {items.map((it, idx) => (
+                        <div key={String(it.id ?? idx)}>
+                          <div
+                            className="text-xl font-bold"
+                            style={{
+                              color: style.accentColor,
+                              fontFamily: `"${style.headingFont}", sans-serif`,
+                            }}
+                          >
+                            {String(it.value || "0")}
+                          </div>
+                          <div className="text-[9px] uppercase tracking-wider text-zinc-400">
+                            {String(it.label || "")}
+                          </div>
+                        </div>
+                      ))}
                     </section>
                   );
                 }

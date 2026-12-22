@@ -5,6 +5,8 @@ import { eq } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { auditLogs, projects } from "@/db/schema";
 import {
+  DEFAULT_PAGE_STYLE,
+  PAGE_STARTER_TEMPLATES,
   getProjectSitePages,
   isValidPageBackgroundUrl,
   isValidTitlePosition,
@@ -14,6 +16,7 @@ import {
   type ManagedPageConfig,
   type ManagedPageStyle,
   type ManagedPageTemplate,
+  type StarterTemplateId,
   type TitlePosition,
 } from "@/lib/site-pages";
 
@@ -158,6 +161,7 @@ export async function createCustomSitePageAction(input: {
   showNavbar?: boolean;
   titlePosition?: TitlePosition;
   template?: ManagedPageTemplate;
+  starterTemplateId?: StarterTemplateId;
 }) {
   if (!isDatabaseConfigured()) {
     return { ok: false as const, error: "DATABASE_URL não configurada." };
@@ -202,18 +206,29 @@ export async function createCustomSitePageAction(input: {
     };
   }
 
+  const starter =
+    PAGE_STARTER_TEMPLATES.find((t) => t.id === input.starterTemplateId) ??
+    PAGE_STARTER_TEMPLATES[0];
+
   const created = sanitizeManagedPageConfig({
     path: normalizedPath,
     label: input.label.trim() || normalizedPath.replace(/^\/p\//, ""),
     kind: "custom",
+    eyebrow: starter.eyebrow,
     title: input.title.trim() || input.label.trim() || "NOVA PÁGINA",
+    subtitle: starter.subtitle,
     backgroundImageUrl: cleanBg || null,
     showNavbar: input.showNavbar ?? true,
     showAuthBar: false,
-    titlePosition: input.titlePosition ?? "center",
+    showFooter: true,
+    titlePosition: input.titlePosition ?? starter.titlePosition,
     published: true,
-    template: input.template ?? "clean-hero",
-    blocks: [],
+    template: input.template ?? starter.template,
+    style: { ...DEFAULT_PAGE_STYLE, ...starter.style },
+    blocks: starter.blocks.map((b, idx) => ({
+      ...b,
+      id: `blk_${Date.now().toString(36)}_${idx}`,
+    })),
     updatedAt: new Date().toISOString(),
   });
 
@@ -240,11 +255,100 @@ export async function createCustomSitePageAction(input: {
     source: "admin",
     action: "project_site_page_created",
     status: "ok",
-    payload: { path: created.path, template: created.template },
+    payload: {
+      path: created.path,
+      template: created.template,
+      starterTemplateId: starter.id,
+    },
   });
 
   revalidatePath("/pages");
   return { ok: true as const, page: created, pages: nextPages };
+}
+
+export async function duplicateSitePageAction(input: {
+  projectId: string;
+  sourcePath: string;
+  newSlug: string;
+  newLabel?: string;
+}) {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+
+  const normalizedPath = normalizeCustomPagePath(input.newSlug);
+  if (!normalizedPath) {
+    return {
+      ok: false as const,
+      error: "Informe um slug válido para a cópia (ex: campanha-copia).",
+    };
+  }
+
+  const db = getDb();
+  const [project] = await db
+    .select()
+    .from(projects)
+    .where(eq(projects.id, input.projectId))
+    .limit(1);
+
+  if (!project) {
+    return { ok: false as const, error: "Projeto não encontrado." };
+  }
+
+  const existingMeta =
+    project.metadata && typeof project.metadata === "object"
+      ? (project.metadata as Record<string, unknown>)
+      : {};
+  const currentPages = getProjectSitePages(existingMeta);
+  const source = currentPages.find((p) => p.path === input.sourcePath);
+
+  if (!source) {
+    return { ok: false as const, error: "Página de origem não encontrada." };
+  }
+  if (currentPages.some((p) => p.path === normalizedPath)) {
+    return {
+      ok: false as const,
+      error: `Já existe uma página cadastrada em ${normalizedPath}.`,
+    };
+  }
+
+  const cloned = sanitizeManagedPageConfig({
+    ...source,
+    path: normalizedPath,
+    kind: "custom",
+    label: input.newLabel?.trim() || `${source.label} (Cópia)`,
+    showAuthBar: false,
+    published: true,
+    blocks: source.blocks.map((b, idx) => ({
+      ...b,
+      id: `blk_${Date.now().toString(36)}_${idx}`,
+    })),
+    updatedAt: new Date().toISOString(),
+  });
+
+  if (!cloned) {
+    return { ok: false as const, error: "Falha ao duplicar página." };
+  }
+
+  const nextPages = [...currentPages, cloned];
+  await db
+    .update(projects)
+    .set({
+      metadata: { ...existingMeta, sitePages: nextPages },
+      updatedAt: new Date(),
+    })
+    .where(eq(projects.id, project.id));
+
+  await db.insert(auditLogs).values({
+    projectId: project.id,
+    source: "admin",
+    action: "project_site_page_duplicated",
+    status: "ok",
+    payload: { sourcePath: input.sourcePath, newPath: cloned.path },
+  });
+
+  revalidatePath("/pages");
+  return { ok: true as const, page: cloned, pages: nextPages };
 }
 
 export async function deleteCustomSitePageAction(input: {

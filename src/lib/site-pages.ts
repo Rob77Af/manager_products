@@ -205,7 +205,19 @@ export const ARTISTIC_PRESETS: ArtisticPreset[] = [
   },
 ];
 
-export type ManagedPageBlockType = "text" | "image" | "cta" | "split" | "spacer" | "component";
+export type ManagedPageBlockType =
+  | "text"
+  | "image"
+  | "cta"
+  | "split"
+  | "cards"
+  | "gallery"
+  | "video"
+  | "banner"
+  | "faq"
+  | "stats"
+  | "spacer"
+  | "component";
 
 export interface ManagedPageBlock {
   id: string;
@@ -232,6 +244,353 @@ export interface ManagedPageConfig {
   blocks: ManagedPageBlock[];
   updatedAt: string;
 }
+
+export type StarterTemplateId =
+  | "blank"
+  | "campaign"
+  | "institutional"
+  | "partners"
+  | "link-hub";
+
+export interface PageStarterTemplate {
+  id: StarterTemplateId;
+  name: string;
+  description: string;
+  template: ManagedPageTemplate;
+  eyebrow: string;
+  subtitle: string;
+  titlePosition: TitlePosition;
+  style: Partial<ManagedPageStyle>;
+  blocks: ManagedPageBlock[];
+}
+
+export const PAGE_STARTER_TEMPLATES: PageStarterTemplate[] = [
+  {
+    id: "blank",
+    name: "Em Branco (Hero Limpo)",
+    description: "Tela cheia minimalista pronta para começar do zero.",
+    template: "clean-hero",
+    eyebrow: "",
+    subtitle: "",
+    titlePosition: "center",
+    style: {},
+    blocks: [],
+  },
+  {
+    id: "campaign",
+    name: "Landing de Campanha / GP",
+    description: "Hero cinema + métricas + seção split + cards + banner de conversão.",
+    template: "editorial",
+    eyebrow: "EDIÇÃO ESPECIAL · TEMPORADA 2026",
+    subtitle: "Prepare sua estratégia, monte sua equipe e dispute ponto a ponto no grid.",
+    titlePosition: "center-left",
+    style: {
+      headingFont: "Barlow Condensed",
+      bodyFont: "Inter",
+      titleSize: "2xl",
+      titleWeight: "800",
+      titleItalic: true,
+      titleUppercase: true,
+      accentColor: "#F5C518",
+      overlayOpacity: 50,
+    },
+    blocks: [
+      {
+        id: "tpl_stats_1",
+        type: "stats",
+        data: {
+          backgroundColor: "#0A0A0A",
+          items: [
+            { id: "st_1", value: "24", label: "GRANDES PRÊMIOS" },
+            { id: "st_2", value: "22", label: "PILOTOS NO GRID" },
+            { id: "st_3", value: "11", label: "EQUIPES OFICIAIS" },
+            { id: "st_4", value: "100%", label: "ESTRATÉGIA REAL" },
+          ],
+        },
+      },
+      {
+        id: "tpl_split_1",
+        type: "split",
+        data: {
+          imageUrl: "",
+          imagePosition: "left",
+          eyebrow: "NO PITWALL",
+          heading: "Cada decisão muda o campeonato",
+          body: "Escolha seus palpites de classificação, corrida e estratégia de equipe com telemetria ao vivo.",
+          ctaLabel: "GARANTIR VAGA",
+          ctaHref: "/invite",
+          backgroundColor: "#050505",
+        },
+      },
+      {
+        id: "tpl_cards_1",
+        type: "cards",
+        data: {
+          eyebrow: "DESTAQUES",
+          heading: "Como funciona o desafio",
+          columns: 3,
+          backgroundColor: "#000000",
+          cardBgColor: "#0E0E10",
+          items: [
+            {
+              id: "c_1",
+              imageUrl: "",
+              eyebrow: "ETAPA 01",
+              title: "Poletime & Grid",
+              description: "Crave o tempo da pole e os destaques da classificação.",
+              ctaLabel: "",
+              ctaHref: "",
+            },
+            {
+              id: "c_2",
+              imageUrl: "",
+              eyebrow: "ETAPA 02",
+              title: "Estratégia de Corrida",
+              description: "Antecipe ultrapassagens, voltas rápidas e incidentes.",
+              ctaLabel: "",
+              ctaHref: "",
+            },
+            {
+              id: "c_3",
+              imageUrl: "",
+              eyebrow: "ETAPA 03",
+              title: "Ranking Global",
+              description: "Suba na tabela e conquiste sua Superlicença.",
+              ctaLabel: "",
+              ctaHref: "",
+            },
+          ],
+        },
+      },
+      {
+        id: "tpl_banner_1",
+        type: "banner",
+        data: {
+          eyebrow: "PRÓXIMA LARGADA",
+          heading: "Pronto para assumir o rádio?",
+          body: "Entre agora gratuitamente e participe da próxima etapa.",
+          ctaLabel: "ALISTAR-SE AGORA",
+          ctaHref: "/invite",
+          backgroundImageUrl: "",
+          backgroundColor: "#141417",
+          textColor: "#FFFFFF",
+          overlayOpacity: 40,
+          align: "center",
+        },
+      },
+    ],
+  },
+  {
+    id: "institutional",
+    name: "Institucional / Editorial",
+    description: "Hero elegante + manifesto editorial + galeria + perguntas frequentes (FAQ).",
+    template: "editorial",
+    eyebrow: "MANIFESTO",
+    subtitle: "Conheça a visão, a estética e os bastidores do projeto.",
+    titlePosition: "bottom-left",
+    style: {
+      headingFont: "Playfair Display",
+      bodyFont: "Montserrat",
+      titleSize: "xl",
+      titleWeight: "700",
+      titleItalic: false,
+      titleUppercase: false,
+      titleStroke: false,
+      accentColor: "#D4AF37",
+      overlayOpacity: 50,
+    },
+    blocks: [
+      {
+        id: "tpl_txt_1",
+        type: "text",
+        data: {
+          eyebrow: "NOSSA HISTÓRIA",
+          heading: "Construído com obsessão pelos detalhes",
+          body: "Substitua este texto pela narrativa da sua página. Você pode ajustar fonte, cor de fundo, cor de texto e alinhamento direto no editor.",
+          align: "left",
+          textColor: "#FFFFFF",
+          backgroundColor: "#0A0A0A",
+          fontFamily: "",
+        },
+      },
+      {
+        id: "tpl_gal_1",
+        type: "gallery",
+        data: {
+          heading: "Galeria Visual",
+          columns: 3,
+          aspectRatio: "16:9",
+          backgroundColor: "#000000",
+          items: [
+            { id: "g_1", imageUrl: "", caption: "Cena 01" },
+            { id: "g_2", imageUrl: "", caption: "Cena 02" },
+            { id: "g_3", imageUrl: "", caption: "Cena 03" },
+          ],
+        },
+      },
+      {
+        id: "tpl_faq_1",
+        type: "faq",
+        data: {
+          eyebrow: "DÚVIDAS",
+          heading: "Perguntas Frequentes",
+          backgroundColor: "#0A0A0A",
+          items: [
+            {
+              id: "f_1",
+              question: "Como participar gratuitamente?",
+              answer: "Basta criar sua conta na página de alistamento e montar sua equipe antes do fechamento do grid.",
+            },
+            {
+              id: "f_2",
+              question: "Quando os pontos são calculados?",
+              answer: "Os pontos são apurados logo após a confirmação oficial da classificação e da corrida.",
+            },
+          ],
+        },
+      },
+    ],
+  },
+  {
+    id: "partners",
+    name: "Vitrine de Parceiros / Produtos",
+    description: "Hero limpo + grade de 3 colunas + banner de contato.",
+    template: "editorial",
+    eyebrow: "PARCEIROS OFICIAIS",
+    subtitle: "Marcas e criadores que aceleram junto com a nossa comunidade.",
+    titlePosition: "center",
+    style: {
+      headingFont: "Space Grotesk",
+      bodyFont: "Inter",
+      titleSize: "xl",
+      titleWeight: "700",
+      titleItalic: false,
+      titleUppercase: true,
+      titleStroke: false,
+      accentColor: "#F5C518",
+      overlayOpacity: 40,
+    },
+    blocks: [
+      {
+        id: "tpl_p_cards",
+        type: "cards",
+        data: {
+          eyebrow: "GRID DE PARCEIROS",
+          heading: "Nossos Parceiros",
+          columns: 3,
+          backgroundColor: "#050505",
+          cardBgColor: "#111114",
+          items: [
+            {
+              id: "p_1",
+              imageUrl: "",
+              eyebrow: "PARCEIRO MASTER",
+              title: "Nome do Parceiro 1",
+              description: "Breve descrição do parceiro ou benefício exclusivo.",
+              ctaLabel: "CONHECER",
+              ctaHref: "/",
+            },
+            {
+              id: "p_2",
+              imageUrl: "",
+              eyebrow: "PARCEIRO TÉCNICO",
+              title: "Nome do Parceiro 2",
+              description: "Breve descrição do parceiro ou benefício exclusivo.",
+              ctaLabel: "CONHECER",
+              ctaHref: "/",
+            },
+            {
+              id: "p_3",
+              imageUrl: "",
+              eyebrow: "COMUNIDADE",
+              title: "Nome do Parceiro 3",
+              description: "Breve descrição do parceiro ou benefício exclusivo.",
+              ctaLabel: "CONHECER",
+              ctaHref: "/",
+            },
+          ],
+        },
+      },
+      {
+        id: "tpl_p_banner",
+        type: "banner",
+        data: {
+          eyebrow: "SEJA PARCEIRO",
+          heading: "Quer exibir sua marca no Pitwall?",
+          body: "Fale com a equipe comercial e conheça os formatos editoriais e digitais.",
+          ctaLabel: "ENTRAR EM CONTATO",
+          ctaHref: "/partners",
+          backgroundImageUrl: "",
+          backgroundColor: "#111114",
+          textColor: "#FFFFFF",
+          overlayOpacity: 35,
+          align: "center",
+        },
+      },
+    ],
+  },
+  {
+    id: "link-hub",
+    name: "Hub de Links (Link-in-Bio)",
+    description: "Página enxuta focada em botões de ação para bio do Instagram e campanhas.",
+    template: "clean-hero",
+    eyebrow: "LINKS OFICIAIS",
+    subtitle: "Acesse rapidamente nossos canais, notícias e tabelas.",
+    titlePosition: "center",
+    style: {
+      headingFont: "Oswald",
+      bodyFont: "Inter",
+      titleSize: "lg",
+      titleWeight: "700",
+      titleItalic: false,
+      titleUppercase: true,
+      titleStroke: false,
+      accentColor: "#F5C518",
+      overlayOpacity: 50,
+    },
+    blocks: [
+      {
+        id: "tpl_lh_1",
+        type: "cta",
+        data: {
+          label: "ACESSAR O PITWALL (HOME)",
+          href: "/",
+          style: "primary",
+          bgColor: "#F5C518",
+          textColor: "#000000",
+          align: "center",
+          openInNewTab: false,
+        },
+      },
+      {
+        id: "tpl_lh_2",
+        type: "cta",
+        data: {
+          label: "LER PADDOCK NEWS",
+          href: "/news",
+          style: "outline",
+          bgColor: "#F5C518",
+          textColor: "#FFFFFF",
+          align: "center",
+          openInNewTab: false,
+        },
+      },
+      {
+        id: "tpl_lh_3",
+        type: "cta",
+        data: {
+          label: "REGULAMENTO OFICIAL",
+          href: "/rules",
+          style: "outline",
+          bgColor: "#FFFFFF",
+          textColor: "#FFFFFF",
+          align: "center",
+          openInNewTab: false,
+        },
+      },
+    ],
+  },
+];
 
 export const TITLE_POSITION_OPTIONS: Array<{
   value: TitlePosition;
@@ -264,6 +623,12 @@ const VALID_BLOCK_TYPES = new Set<ManagedPageBlockType>([
   "image",
   "cta",
   "split",
+  "cards",
+  "gallery",
+  "video",
+  "banner",
+  "faq",
+  "stats",
   "spacer",
   "component",
 ]);
@@ -305,6 +670,60 @@ export const DEFAULT_EXISTING_PAGES: ManagedPageConfig[] = [
     blocks: [],
     updatedAt: "",
   },
+  {
+    path: "/lore",
+    label: "Universo TS1 (Lore)",
+    kind: "existing",
+    eyebrow: "",
+    title: "UNIVERSO TS1",
+    subtitle: "",
+    backgroundImageUrl: null,
+    showNavbar: true,
+    showAuthBar: false,
+    showFooter: true,
+    titlePosition: "center-left",
+    published: true,
+    template: "editorial",
+    style: { ...DEFAULT_PAGE_STYLE },
+    blocks: [],
+    updatedAt: "",
+  },
+  {
+    path: "/rules",
+    label: "Regulamento (Rules)",
+    kind: "existing",
+    eyebrow: "",
+    title: "REGULAMENTO OFICIAL",
+    subtitle: "",
+    backgroundImageUrl: null,
+    showNavbar: true,
+    showAuthBar: false,
+    showFooter: true,
+    titlePosition: "center-left",
+    published: true,
+    template: "editorial",
+    style: { ...DEFAULT_PAGE_STYLE },
+    blocks: [],
+    updatedAt: "",
+  },
+  {
+    path: "/partners",
+    label: "Parceiros (Partners)",
+    kind: "existing",
+    eyebrow: "",
+    title: "PARCEIROS",
+    subtitle: "",
+    backgroundImageUrl: null,
+    showNavbar: true,
+    showAuthBar: false,
+    showFooter: true,
+    titlePosition: "center",
+    published: true,
+    template: "editorial",
+    style: { ...DEFAULT_PAGE_STYLE },
+    blocks: [],
+    updatedAt: "",
+  },
 ];
 
 const EXISTING_PAGE_PATHS = new Set(DEFAULT_EXISTING_PAGES.map((p) => p.path));
@@ -338,6 +757,69 @@ export function isValidPageBackgroundUrl(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function parseVideoEmbedUrl(
+  rawUrl: string
+): { kind: "iframe" | "video"; src: string } | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+
+  if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(trimmed)) {
+    if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+      return { kind: "video", src: trimmed };
+    }
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        return { kind: "video", src: trimmed };
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+
+    if (host === "youtube.com" || host === "m.youtube.com") {
+      if (parsed.pathname.startsWith("/embed/")) {
+        const id = parsed.pathname.split("/")[2];
+        if (id && /^[a-zA-Z0-9_-]{6,20}$/.test(id)) {
+          return { kind: "iframe", src: `https://www.youtube.com/embed/${id}` };
+        }
+      }
+      if (parsed.pathname.startsWith("/shorts/")) {
+        const id = parsed.pathname.split("/")[2];
+        if (id && /^[a-zA-Z0-9_-]{6,20}$/.test(id)) {
+          return { kind: "iframe", src: `https://www.youtube.com/embed/${id}` };
+        }
+      }
+      const v = parsed.searchParams.get("v");
+      if (v && /^[a-zA-Z0-9_-]{6,20}$/.test(v)) {
+        return { kind: "iframe", src: `https://www.youtube.com/embed/${v}` };
+      }
+    }
+
+    if (host === "youtu.be") {
+      const id = parsed.pathname.replace(/^\/+/, "").split("/")[0];
+      if (id && /^[a-zA-Z0-9_-]{6,20}$/.test(id)) {
+        return { kind: "iframe", src: `https://www.youtube.com/embed/${id}` };
+      }
+    }
+
+    if (host === "vimeo.com" || host === "player.vimeo.com") {
+      const match = parsed.pathname.match(/\/(?:video\/)?(\d{5,15})/);
+      if (match?.[1]) {
+        return { kind: "iframe", src: `https://player.vimeo.com/video/${match[1]}` };
+      }
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
 }
 
 export function sanitizePageStyle(
@@ -449,11 +931,17 @@ function sanitizeAlign(raw: unknown, fallback: BlockAlignKey = "left"): BlockAli
   return raw === "left" || raw === "center" || raw === "right" ? raw : fallback;
 }
 
+function sanitizeColumns(raw: unknown, fallback: 2 | 3 | 4 = 3): 2 | 3 | 4 {
+  const num = Number(raw);
+  if (num === 2 || num === 3 || num === 4) return num;
+  return fallback;
+}
+
 export function sanitizeBlocks(raw: unknown): ManagedPageBlock[] {
   if (!Array.isArray(raw)) return [];
   const blocks: ManagedPageBlock[] = [];
 
-  for (const item of raw.slice(0, 30)) {
+  for (const item of raw.slice(0, 40)) {
     if (!item || typeof item !== "object") continue;
     const obj = item as Record<string, unknown>;
     const id =
@@ -543,6 +1031,143 @@ export function sanitizeBlocks(raw: unknown): ManagedPageBlock[] {
           ctaLabel: typeof rawData.ctaLabel === "string" ? rawData.ctaLabel.trim().slice(0, 60) : "",
           ctaHref: sanitizeHref(rawData.ctaHref),
           backgroundColor: sanitizeColor(rawData.backgroundColor, "#0A0A0A"),
+        },
+      });
+    } else if (type === "cards") {
+      const rawItems = Array.isArray(rawData.items) ? rawData.items : [];
+      const items = rawItems
+        .slice(0, 12)
+        .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === "object"))
+        .map((it, idx) => {
+          const img = typeof it.imageUrl === "string" ? it.imageUrl.trim() : "";
+          return {
+            id: typeof it.id === "string" && it.id.trim() ? it.id.trim().slice(0, 48) : `card_${idx + 1}`,
+            imageUrl: img && isValidPageBackgroundUrl(img) ? img : "",
+            eyebrow: typeof it.eyebrow === "string" ? it.eyebrow.trim().slice(0, 80) : "",
+            title: typeof it.title === "string" ? it.title.trim().slice(0, 120) : "",
+            description: typeof it.description === "string" ? it.description.slice(0, 600) : "",
+            ctaLabel: typeof it.ctaLabel === "string" ? it.ctaLabel.trim().slice(0, 50) : "",
+            ctaHref: sanitizeHref(it.ctaHref),
+          };
+        });
+      blocks.push({
+        id,
+        type: "cards",
+        data: {
+          eyebrow: typeof rawData.eyebrow === "string" ? rawData.eyebrow.trim().slice(0, 100) : "",
+          heading: typeof rawData.heading === "string" ? rawData.heading.trim().slice(0, 180) : "",
+          columns: sanitizeColumns(rawData.columns, 3),
+          backgroundColor: sanitizeColor(rawData.backgroundColor, "#000000"),
+          cardBgColor: sanitizeColor(rawData.cardBgColor, "#0E0E10"),
+          items,
+        },
+      });
+    } else if (type === "gallery") {
+      const rawItems = Array.isArray(rawData.items) ? rawData.items : [];
+      const aspect =
+        rawData.aspectRatio === "16:9" ||
+        rawData.aspectRatio === "4:3" ||
+        rawData.aspectRatio === "1:1"
+          ? rawData.aspectRatio
+          : "16:9";
+      const items = rawItems
+        .slice(0, 16)
+        .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === "object"))
+        .map((it, idx) => {
+          const img = typeof it.imageUrl === "string" ? it.imageUrl.trim() : "";
+          return {
+            id: typeof it.id === "string" && it.id.trim() ? it.id.trim().slice(0, 48) : `gal_${idx + 1}`,
+            imageUrl: img && isValidPageBackgroundUrl(img) ? img : "",
+            caption: typeof it.caption === "string" ? it.caption.trim().slice(0, 160) : "",
+          };
+        });
+      blocks.push({
+        id,
+        type: "gallery",
+        data: {
+          heading: typeof rawData.heading === "string" ? rawData.heading.trim().slice(0, 160) : "",
+          columns: sanitizeColumns(rawData.columns, 3),
+          aspectRatio: aspect,
+          backgroundColor: sanitizeColor(rawData.backgroundColor, "#000000"),
+          items,
+        },
+      });
+    } else if (type === "video") {
+      const rawUrl = typeof rawData.videoUrl === "string" ? rawData.videoUrl.trim().slice(0, 1024) : "";
+      const width =
+        rawData.width === "full" || rawData.width === "wide" || rawData.width === "medium"
+          ? rawData.width
+          : "wide";
+      blocks.push({
+        id,
+        type: "video",
+        data: {
+          heading: typeof rawData.heading === "string" ? rawData.heading.trim().slice(0, 160) : "",
+          videoUrl: rawUrl,
+          caption: typeof rawData.caption === "string" ? rawData.caption.trim().slice(0, 240) : "",
+          width,
+          backgroundColor: sanitizeColor(rawData.backgroundColor, "#000000"),
+        },
+      });
+    } else if (type === "banner") {
+      const bgImg =
+        typeof rawData.backgroundImageUrl === "string" ? rawData.backgroundImageUrl.trim() : "";
+      const opacityRaw =
+        typeof rawData.overlayOpacity === "number" && Number.isFinite(rawData.overlayOpacity)
+          ? Math.max(0, Math.min(90, Math.round(rawData.overlayOpacity)))
+          : 45;
+      blocks.push({
+        id,
+        type: "banner",
+        data: {
+          eyebrow: typeof rawData.eyebrow === "string" ? rawData.eyebrow.trim().slice(0, 100) : "",
+          heading: typeof rawData.heading === "string" ? rawData.heading.trim().slice(0, 180) : "",
+          body: typeof rawData.body === "string" ? rawData.body.slice(0, 1200) : "",
+          ctaLabel: typeof rawData.ctaLabel === "string" ? rawData.ctaLabel.trim().slice(0, 60) : "",
+          ctaHref: sanitizeHref(rawData.ctaHref),
+          backgroundImageUrl: bgImg && isValidPageBackgroundUrl(bgImg) ? bgImg : "",
+          backgroundColor: sanitizeColor(rawData.backgroundColor, "#141417"),
+          textColor: sanitizeColor(rawData.textColor, "#FFFFFF"),
+          overlayOpacity: opacityRaw,
+          align: sanitizeAlign(rawData.align, "center"),
+        },
+      });
+    } else if (type === "faq") {
+      const rawItems = Array.isArray(rawData.items) ? rawData.items : [];
+      const items = rawItems
+        .slice(0, 20)
+        .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === "object"))
+        .map((it, idx) => ({
+          id: typeof it.id === "string" && it.id.trim() ? it.id.trim().slice(0, 48) : `faq_${idx + 1}`,
+          question: typeof it.question === "string" ? it.question.trim().slice(0, 220) : "",
+          answer: typeof it.answer === "string" ? it.answer.slice(0, 2000) : "",
+        }));
+      blocks.push({
+        id,
+        type: "faq",
+        data: {
+          eyebrow: typeof rawData.eyebrow === "string" ? rawData.eyebrow.trim().slice(0, 100) : "",
+          heading: typeof rawData.heading === "string" ? rawData.heading.trim().slice(0, 180) : "",
+          backgroundColor: sanitizeColor(rawData.backgroundColor, "#0A0A0A"),
+          items,
+        },
+      });
+    } else if (type === "stats") {
+      const rawItems = Array.isArray(rawData.items) ? rawData.items : [];
+      const items = rawItems
+        .slice(0, 6)
+        .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === "object"))
+        .map((it, idx) => ({
+          id: typeof it.id === "string" && it.id.trim() ? it.id.trim().slice(0, 48) : `stat_${idx + 1}`,
+          value: typeof it.value === "string" ? it.value.trim().slice(0, 40) : "",
+          label: typeof it.label === "string" ? it.label.trim().slice(0, 80) : "",
+        }));
+      blocks.push({
+        id,
+        type: "stats",
+        data: {
+          backgroundColor: sanitizeColor(rawData.backgroundColor, "#0A0A0A"),
+          items,
         },
       });
     } else if (type === "spacer") {
