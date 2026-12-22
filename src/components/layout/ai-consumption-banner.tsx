@@ -43,8 +43,11 @@ export function AiConsumptionBanner({ summary, projectName }: AiConsumptionBanne
               )}
             </div>
             <p className="text-sm leading-snug">{summary.alert.message}</p>
+            {summary.alert.reasons.length > 1 && (
+              <p className="text-xs opacity-90">{summary.alert.reasons[1]}</p>
+            )}
             <p className="text-xs opacity-80">
-              Semana: {formatTokenCount(summary.weekTokens)} /{" "}
+              Meta semanal: {formatTokenCount(summary.weekTokens)} /{" "}
               {formatTokenCount(summary.weeklyTokenBudget)} tokens ({summary.usedPercent}%) · Hoje:{" "}
               {formatTokenCount(summary.todayTokens)} tokens
               {summary.baselineDailyAvgTokens > 0
@@ -58,7 +61,7 @@ export function AiConsumptionBanner({ summary, projectName }: AiConsumptionBanne
           href="/logs#ai-metrics"
           className={`inline-flex items-center gap-1.5 self-start border px-3 py-1.5 text-xs font-semibold transition-colors shrink-0 lg:self-center ${buttonClass}`}
         >
-          Ver consumo por feature
+          Ver detalhes em Logs
           <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       </div>

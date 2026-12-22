@@ -391,6 +391,8 @@ export function summarizeAiUsageLogs(
   let todayCalls = 0;
   let todayFallbackCount = 0;
   let rateLimitCountToday = 0;
+  let lastTodayFallbackMs: number | null = null;
+  let lastTodayFallbackDetail: string | null = null;
 
   for (const row of rows) {
     if (row.action !== "ai_usage" || !row.payload) continue;
@@ -422,7 +424,23 @@ export function summarizeAiUsageLogs(
     if (dateKey === todayKey) {
       todayTokens += totalTokens;
       todayCalls += 1;
-      if (usedFallback) todayFallbackCount += 1;
+      if (usedFallback) {
+        todayFallbackCount += 1;
+        const createdMs = createdDate.getTime();
+        if (lastTodayFallbackMs === null || createdMs >= lastTodayFallbackMs) {
+          lastTodayFallbackMs = createdMs;
+          const rawProv = String(payload.provider ?? "").toLowerCase();
+          const provId: AiProviderId = ALL_PROVIDERS.includes(rawProv as AiProviderId)
+            ? (rawProv as AiProviderId)
+            : "deterministic";
+          const provLabel = AI_PROVIDER_META[provId].label;
+          const reasonText = describeFallbackReason(
+            httpStatus,
+            typeof payload.errorCode === "string" ? payload.errorCode : null
+          );
+          lastTodayFallbackDetail = `Último fallback hoje (${provLabel}): ${reasonText}`;
+        }
+      }
       if (isRateLimit) rateLimitCountToday += 1;
     }
 
@@ -509,6 +527,7 @@ export function summarizeAiUsageLogs(
     rateLimitCountToday,
     fallbackRateToday,
     todayCalls,
+    lastTodayFallbackDetail,
   });
 
   const perFeature: AiFeatureBreakdown[] = ALL_FEATURES.map((feature) => {
@@ -600,6 +619,48 @@ export function summarizeAiUsageLogs(
   };
 }
 
+function describeFallbackReason(httpStatus: number | null, errorCode: string | null): string {
+  const code = (errorCode ?? "").trim().toLowerCase();
+
+  if (httpStatus === 401 || httpStatus === 403 || code.includes("auth") || code.includes("invalid_key")) {
+    return httpStatus
+      ? `erro de autenticação ou chave inválida (HTTP ${httpStatus}).`
+      : "erro de autenticação ou chave inválida.";
+  }
+  if (httpStatus === 402 || code.includes("insufficient") || code.includes("credit") || code.includes("quota")) {
+    return httpStatus
+      ? `créditos ou cota esgotados no provedor (HTTP ${httpStatus}).`
+      : "créditos ou cota esgotados no provedor.";
+  }
+  if (httpStatus === 404 || code.includes("not_found") || code.includes("model")) {
+    return httpStatus
+      ? `modelo ou endpoint não encontrado (HTTP ${httpStatus}).`
+      : "modelo ou endpoint não encontrado.";
+  }
+  if (httpStatus === 429 || code === "rate_limit") {
+    return "limite de requisições atingido (HTTP 429).";
+  }
+  if (httpStatus !== null && httpStatus >= 500) {
+    return `instabilidade no provedor de IA (HTTP ${httpStatus}).`;
+  }
+  if (code.includes("missing") || code.includes("no_key") || code.includes("unconfigured") || code.includes("no_api_key")) {
+    return "chave de API não configurada no servidor.";
+  }
+  if (code.includes("timeout") || code.includes("abort")) {
+    return "tempo de resposta esgotado (timeout).";
+  }
+  if (code.includes("network") || code.includes("fetch")) {
+    return "falha de conexão com o provedor.";
+  }
+  if (httpStatus !== null && httpStatus >= 400) {
+    return `provedor retornou HTTP ${httpStatus}${code ? ` (${code})` : ""}.`;
+  }
+  if (code) {
+    return `código "${errorCode}" registrado no log.`;
+  }
+  return "provedor indisponível ou sem chave configurada — verifique os eventos recentes em Logs.";
+}
+
 function evaluateAiConsumptionAlert(metrics: {
   weeklyTokenBudget: number;
   weekTokens: number;
@@ -613,9 +674,13 @@ function evaluateAiConsumptionAlert(metrics: {
   rateLimitCountToday: number;
   fallbackRateToday: number;
   todayCalls: number;
+  lastTodayFallbackDetail?: string | null;
 }): AiConsumptionAlert {
   const reasons: string[] = [];
   let level: AiAlertLevel = "ok";
+  let hasConsumptionWarning = false;
+  let hasRateLimitWarning = false;
+  let hasFallbackWarning = false;
 
   const budgetText = formatTokenCount(metrics.weeklyTokenBudget);
   const weekText = formatTokenCount(metrics.weekTokens);
@@ -626,13 +691,13 @@ function evaluateAiConsumptionAlert(metrics: {
   if (metrics.usedPercent >= 90) {
     level = "critical";
     reasons.push(
-      `Consumo semanal atingiu ${metrics.usedPercent.toFixed(1)}% da cota (${weekText} / ${budgetText} tokens).`
+      `Consumo semanal atingiu ${metrics.usedPercent.toFixed(1)}% da meta (${weekText} / ${budgetText} tokens).`
     );
   }
   if (metrics.projectedPercent >= 115 && metrics.usedPercent >= 35) {
     level = "critical";
     reasons.push(
-      `Ritmo atual projeta ${formatTokenCount(metrics.projectedWeekTokens)} tokens na semana (${metrics.projectedPercent.toFixed(0)}% da cota).`
+      `Ritmo atual projeta ${formatTokenCount(metrics.projectedWeekTokens)} tokens na semana (${metrics.projectedPercent.toFixed(0)}% da meta).`
     );
   }
   if (metrics.spikeRatio !== null && metrics.spikeRatio >= 2.5 && metrics.usedPercent >= 40) {
@@ -652,30 +717,38 @@ function evaluateAiConsumptionAlert(metrics: {
   if (level === "ok") {
     if (metrics.usedPercent >= 70) {
       level = "warning";
+      hasConsumptionWarning = true;
       reasons.push(
-        `Consumo semanal já ocupa ${metrics.usedPercent.toFixed(1)}% da cota semanal (${weekText} / ${budgetText} tokens).`
+        `Consumo semanal já ocupa ${metrics.usedPercent.toFixed(1)}% da meta semanal (${weekText} / ${budgetText} tokens).`
       );
     }
     if (metrics.projectedPercent >= 85 && metrics.usedPercent >= 25) {
       level = "warning";
+      hasConsumptionWarning = true;
       reasons.push(
-        `Projeção semanal (${formatTokenCount(metrics.projectedWeekTokens)} tokens) se aproxima do limite semanal.`
+        `Projeção semanal (${formatTokenCount(metrics.projectedWeekTokens)} tokens) se aproxima da meta semanal.`
       );
     }
     if (metrics.spikeRatio !== null && metrics.spikeRatio >= 1.6 && metrics.usedPercent >= 20) {
       level = "warning";
+      hasConsumptionWarning = true;
       reasons.push(
         `Uso hoje (${todayText}) está ${metrics.spikeRatio}x acima da média dos últimos ${metrics.activePriorDays} dias (${avgText}/dia).`
       );
     }
     if (metrics.rateLimitCountToday === 1) {
       level = "warning";
+      hasRateLimitWarning = true;
       reasons.push("1 resposta HTTP 429 (rate limit) registrada hoje.");
     } else if (metrics.todayCalls >= 3 && metrics.fallbackRateToday >= 50) {
       level = "warning";
+      hasFallbackWarning = true;
       reasons.push(
         `${metrics.fallbackRateToday.toFixed(0)}% das chamadas de hoje caíram em fallback sem IA.`
       );
+      if (metrics.lastTodayFallbackDetail) {
+        reasons.push(metrics.lastTodayFallbackDetail);
+      }
     }
   }
 
@@ -689,9 +762,16 @@ function evaluateAiConsumptionAlert(metrics: {
   }
 
   if (level === "warning") {
+    let title = "Lembrete: Consumo de IA Elevado";
+    if (!hasConsumptionWarning && hasFallbackWarning) {
+      title = "Alerta: Chamadas em fallback sem IA";
+    } else if (!hasConsumptionWarning && hasRateLimitWarning) {
+      title = "Alerta: Limite de taxa atingido (HTTP 429)";
+    }
+
     return {
       level,
-      title: "Lembrete: Consumo de IA Elevado",
+      title,
       message: reasons[0] ?? "O uso recente de tokens está acima da média esperada.",
       reasons,
     };

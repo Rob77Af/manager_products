@@ -97,9 +97,9 @@ export default async function LogsPage() {
               Métricas de IA · Janela Semanal (7 dias)
             </h2>
             <p className="text-xs text-zinc-400 mt-0.5">
-              Cota semanal configurada em{" "}
+              Meta semanal interna configurada em{" "}
               <code className="text-zinc-300">AI_WEEKLY_TOKEN_BUDGET</code>:{" "}
-              {formatTokenCount(aiSummary.weeklyTokenBudget)} tokens.
+              {formatTokenCount(aiSummary.weeklyTokenBudget)} tokens (não é o saldo oficial do provedor).
             </p>
           </div>
           <span className="text-xs text-zinc-400">
