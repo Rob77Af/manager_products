@@ -1,0 +1,500 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Eye, Monitor, Smartphone } from "lucide-react";
+import {
+  buildGoogleFontsUrl,
+  type ContentMaxWidthKey,
+  type ManagedPageBlock,
+  type ManagedPageStyle,
+  type PageFontId,
+  type TitlePosition,
+  type TitleSizeKey,
+  type TitleTrackingKey,
+} from "@/lib/site-pages";
+
+interface PageLivePreviewProps {
+  path: string;
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  backgroundImageUrl: string;
+  showNavbar: boolean;
+  showAuthBar: boolean;
+  showFooter: boolean;
+  titlePosition: TitlePosition;
+  style: ManagedPageStyle;
+  blocks: ManagedPageBlock[];
+}
+
+function getPreviewPositionClasses(position: TitlePosition): string {
+  switch (position) {
+    case "top-left":
+      return "items-start justify-start text-left";
+    case "top-center":
+      return "items-start justify-center text-center";
+    case "top-right":
+      return "items-start justify-end text-right";
+    case "center-left":
+      return "items-center justify-start text-left";
+    case "center":
+      return "items-center justify-center text-center";
+    case "center-right":
+      return "items-center justify-end text-right";
+    case "bottom-left":
+      return "items-end justify-start text-left";
+    case "bottom-center":
+      return "items-end justify-center text-center";
+    case "bottom-right":
+      return "items-end justify-end text-right";
+  }
+}
+
+function getPreviewTitleSizePx(size: TitleSizeKey, isMobile: boolean): string {
+  const map: Record<TitleSizeKey, [string, string]> = {
+    sm: ["1.25rem", "1.6rem"],
+    md: ["1.55rem", "2.15rem"],
+    lg: ["1.85rem", "2.75rem"],
+    xl: ["2.15rem", "3.35rem"],
+    "2xl": ["2.5rem", "4.1rem"],
+  };
+  return isMobile ? map[size][0] : map[size][1];
+}
+
+function getTrackingCss(tracking: TitleTrackingKey): string {
+  switch (tracking) {
+    case "tight":
+      return "-0.02em";
+    case "normal":
+      return "0.04em";
+    case "wide":
+      return "0.1em";
+    case "widest":
+      return "0.18em";
+  }
+}
+
+function getContentWidthClass(width: ContentMaxWidthKey): string {
+  switch (width) {
+    case "sm":
+      return "max-w-[55%]";
+    case "md":
+      return "max-w-[72%]";
+    case "lg":
+      return "max-w-[86%]";
+    case "full":
+      return "max-w-full";
+  }
+}
+
+function hexToRgba(hex: string, opacityPercent: number): string {
+  const clean = hex.replace("#", "");
+  const full =
+    clean.length === 3
+      ? clean
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : clean;
+  const num = parseInt(full, 16);
+  if (Number.isNaN(num)) return `rgba(0,0,0,${opacityPercent / 100})`;
+  const r = (num >> 16) & 255;
+  const g = (num >> 8) & 255;
+  const b = num & 255;
+  return `rgba(${r}, ${g}, ${b}, ${opacityPercent / 100})`;
+}
+
+export function PageLivePreview({
+  path,
+  eyebrow,
+  title,
+  subtitle,
+  backgroundImageUrl,
+  showNavbar,
+  showAuthBar,
+  showFooter,
+  titlePosition,
+  style,
+  blocks,
+}: PageLivePreviewProps) {
+  const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
+  const isMobile = viewport === "mobile";
+
+  // Dynamically load selected Google Fonts into document <head> so the preview renders real fonts
+  const blockFonts = blocks
+    .map((b) => (typeof b.data?.fontFamily === "string" ? (b.data.fontFamily as PageFontId) : null))
+    .filter(Boolean);
+  const fontsUrl = buildGoogleFontsUrl([style.headingFont, style.bodyFont, ...blockFonts]);
+
+  useEffect(() => {
+    if (!fontsUrl) return;
+    const linkId = "mp-page-studio-preview-fonts";
+    let link = document.getElementById(linkId) as HTMLLinkElement | null;
+    if (!link) {
+      link = document.createElement("link");
+      link.id = linkId;
+      link.rel = "stylesheet";
+      document.head.appendChild(link);
+    }
+    if (link.href !== fontsUrl) {
+      link.href = fontsUrl;
+    }
+  }, [fontsUrl]);
+
+  const alignClass = titlePosition.endsWith("left")
+    ? "items-start"
+    : titlePosition.endsWith("right")
+      ? "items-end"
+      : "items-center";
+
+  return (
+    <div className="border border-zinc-800 bg-zinc-950 p-4 space-y-3">
+      <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+        <span className="inline-flex items-center gap-1.5 uppercase tracking-wider font-semibold text-zinc-200">
+          <Eye className="h-3.5 w-3.5 text-amber-400" />
+          Preview ao Vivo · <span className="text-amber-300">{path}</span>
+        </span>
+        <div className="inline-flex border border-zinc-800 bg-zinc-900">
+          <button
+            type="button"
+            onClick={() => setViewport("desktop")}
+            className={`inline-flex items-center gap-1 px-2 py-1 text-[10px] cursor-pointer ${
+              !isMobile ? "bg-amber-400 text-zinc-950 font-semibold" : "text-zinc-400 hover:text-zinc-200"
+            }`}
+          >
+            <Monitor className="h-3 w-3" />
+            Desktop
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewport("mobile")}
+            className={`inline-flex items-center gap-1 px-2 py-1 text-[10px] cursor-pointer ${
+              isMobile ? "bg-amber-400 text-zinc-950 font-semibold" : "text-zinc-400 hover:text-zinc-200"
+            }`}
+          >
+            <Smartphone className="h-3 w-3" />
+            Mobile
+          </button>
+        </div>
+      </div>
+
+      <div className="flex justify-center bg-zinc-900/50 border border-zinc-800/80 p-2 max-h-[680px] overflow-y-auto">
+        <div
+          className={`w-full border border-zinc-800 overflow-hidden flex flex-col transition-all ${
+            isMobile ? "max-w-[360px]" : "max-w-full"
+          }`}
+          style={{
+            backgroundColor: style.backgroundColor,
+            fontFamily: `"${style.bodyFont}", sans-serif`,
+          }}
+        >
+          {showNavbar && (
+            <div className="h-8 bg-black border-b border-zinc-800 px-3 flex items-center justify-between text-[9px] uppercase tracking-wider text-zinc-300 shrink-0">
+              <span className="font-bold italic" style={{ color: style.accentColor }}>
+                TS1 NAVBAR
+              </span>
+              <span className="text-zinc-500">PITWALL · NEWS · LORE</span>
+            </div>
+          )}
+
+          {path === "/" && showAuthBar && (
+            <div className="h-7 bg-zinc-950 border-b border-zinc-800 px-3 flex items-center justify-between text-[8px] uppercase tracking-wider text-zinc-400 shrink-0">
+              <span>PRÓXIMO GP</span>
+              <span className="flex items-center gap-2">
+                <span>ENTRAR</span>
+                <span
+                  className="px-1.5 py-0.5 font-bold text-black"
+                  style={{ backgroundColor: style.accentColor }}
+                >
+                  ALISTAR-SE
+                </span>
+              </span>
+            </div>
+          )}
+
+          {/* Hero Stage */}
+          <div
+            className={`relative w-full min-h-[280px] sm:min-h-[340px] bg-no-repeat flex p-6 ${getPreviewPositionClasses(
+              titlePosition
+            )}`}
+            style={{
+              backgroundColor: style.backgroundColor,
+              backgroundImage: backgroundImageUrl.trim()
+                ? `url("${backgroundImageUrl.trim()}")`
+                : undefined,
+              backgroundPosition: style.backgroundPosition,
+              backgroundSize: style.backgroundSize,
+            }}
+          >
+            {style.overlayOpacity > 0 && (
+              <div
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                  backgroundColor: hexToRgba(style.overlayColor, style.overlayOpacity),
+                }}
+              />
+            )}
+
+            <div
+              className={`relative z-10 flex flex-col gap-2 ${alignClass} ${getContentWidthClass(
+                style.contentMaxWidth
+              )}`}
+            >
+              {eyebrow.trim() && (
+                <div
+                  className="text-[10px] font-bold uppercase tracking-[0.2em]"
+                  style={{ color: style.accentColor }}
+                >
+                  {eyebrow.trim()}
+                </div>
+              )}
+
+              <div
+                className="leading-[0.98]"
+                style={{
+                  fontFamily: `"${style.headingFont}", sans-serif`,
+                  fontSize: getPreviewTitleSizePx(style.titleSize, isMobile),
+                  fontWeight: Number(style.titleWeight),
+                  fontStyle: style.titleItalic ? "italic" : "normal",
+                  textTransform: style.titleUppercase ? "uppercase" : "none",
+                  letterSpacing: getTrackingCss(style.titleTracking),
+                  color: style.titleColor,
+                  WebkitTextStroke: style.titleStroke ? "1.5px #000000" : undefined,
+                  paintOrder: style.titleStroke ? "stroke fill" : undefined,
+                  textShadow: style.titleStroke
+                    ? "-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 4px 16px rgba(0,0,0,0.85)"
+                    : "0 4px 20px rgba(0,0,0,0.5)",
+                }}
+              >
+                {title.trim() || "TÍTULO DA PÁGINA"}
+              </div>
+
+              {subtitle.trim() && (
+                <p
+                  className="text-xs sm:text-sm leading-relaxed max-w-xl"
+                  style={{ color: style.subtitleColor }}
+                >
+                  {subtitle.trim()}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Custom Blocks */}
+          {blocks.length > 0 && (
+            <div className="flex flex-col">
+              {blocks.map((block) => {
+                const d = block.data || {};
+                if (block.type === "text") {
+                  const align =
+                    d.align === "center"
+                      ? "text-center"
+                      : d.align === "right"
+                        ? "text-right"
+                        : "text-left";
+                  return (
+                    <section
+                      key={block.id}
+                      className={`px-6 py-6 ${align}`}
+                      style={{
+                        backgroundColor: String(d.backgroundColor || "#0A0A0A"),
+                        color: String(d.textColor || "#FFFFFF"),
+                        fontFamily: d.fontFamily ? `"${String(d.fontFamily)}", sans-serif` : undefined,
+                      }}
+                    >
+                      {Boolean(d.eyebrow) && (
+                        <div
+                          className="text-[9px] font-bold uppercase tracking-[0.2em] mb-1"
+                          style={{ color: style.accentColor }}
+                        >
+                          {String(d.eyebrow)}
+                        </div>
+                      )}
+                      {Boolean(d.heading) && (
+                        <h2
+                          className="text-lg font-bold mb-2"
+                          style={{ fontFamily: `"${style.headingFont}", sans-serif` }}
+                        >
+                          {String(d.heading)}
+                        </h2>
+                      )}
+                      {Boolean(d.body) && (
+                        <p className="text-xs leading-relaxed whitespace-pre-line opacity-90">
+                          {String(d.body)}
+                        </p>
+                      )}
+                    </section>
+                  );
+                }
+
+                if (block.type === "image") {
+                  const widthClass =
+                    d.width === "full"
+                      ? "w-full"
+                      : d.width === "medium"
+                        ? "max-w-[70%] mx-auto px-4 py-4"
+                        : "w-full px-6 py-4";
+                  const aspectClass =
+                    d.aspectRatio === "21:9"
+                      ? "aspect-[21/9]"
+                      : d.aspectRatio === "4:3"
+                        ? "aspect-[4/3]"
+                        : d.aspectRatio === "1:1"
+                          ? "aspect-square"
+                          : d.aspectRatio === "auto"
+                            ? ""
+                            : "aspect-video";
+                  return (
+                    <div key={block.id} className={widthClass}>
+                      {d.imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={String(d.imageUrl)}
+                          alt={String(d.alt || "")}
+                          className={`w-full object-cover ${aspectClass}`}
+                        />
+                      ) : (
+                        <div
+                          className={`w-full border border-dashed border-zinc-700 bg-zinc-900/60 flex items-center justify-center text-[10px] text-zinc-500 ${
+                            aspectClass || "h-32"
+                          }`}
+                        >
+                          Selecione uma imagem no bloco
+                        </div>
+                      )}
+                      {Boolean(d.caption) && (
+                        <div className="text-[10px] text-zinc-400 mt-1.5 text-center">
+                          {String(d.caption)}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                if (block.type === "cta") {
+                  const justify =
+                    d.align === "left"
+                      ? "justify-start"
+                      : d.align === "right"
+                        ? "justify-end"
+                        : "justify-center";
+                  const btnStyle = String(d.style || "primary");
+                  const bg = String(d.bgColor || style.accentColor);
+                  const fg = String(d.textColor || "#000000");
+                  return (
+                    <div key={block.id} className={`px-6 py-4 flex ${justify}`}>
+                      <span
+                        className="inline-block px-5 py-2 text-xs font-bold uppercase tracking-wider"
+                        style={
+                          btnStyle === "primary"
+                            ? { backgroundColor: bg, color: fg }
+                            : btnStyle === "outline"
+                              ? { border: `1px solid ${bg}`, color: bg }
+                              : { color: bg, textDecoration: "underline" }
+                        }
+                      >
+                        {String(d.label || "SAIBA MAIS")}
+                      </span>
+                    </div>
+                  );
+                }
+
+                if (block.type === "split") {
+                  const imgRight = d.imagePosition === "right";
+                  return (
+                    <section
+                      key={block.id}
+                      className={`grid ${isMobile ? "grid-cols-1" : "grid-cols-2"} gap-4 p-6 items-center`}
+                      style={{ backgroundColor: String(d.backgroundColor || "#0A0A0A") }}
+                    >
+                      <div className={imgRight && !isMobile ? "order-2" : "order-1"}>
+                        {d.imageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={String(d.imageUrl)}
+                            alt={String(d.heading || "")}
+                            className="w-full aspect-video object-cover"
+                          />
+                        ) : (
+                          <div className="w-full aspect-video border border-dashed border-zinc-700 bg-zinc-900 flex items-center justify-center text-[10px] text-zinc-500">
+                            Imagem Split
+                          </div>
+                        )}
+                      </div>
+                      <div className={`space-y-1.5 ${imgRight && !isMobile ? "order-1" : "order-2"}`}>
+                        {Boolean(d.eyebrow) && (
+                          <div
+                            className="text-[9px] font-bold uppercase tracking-[0.18em]"
+                            style={{ color: style.accentColor }}
+                          >
+                            {String(d.eyebrow)}
+                          </div>
+                        )}
+                        {Boolean(d.heading) && (
+                          <h3
+                            className="text-base font-bold text-white"
+                            style={{ fontFamily: `"${style.headingFont}", sans-serif` }}
+                          >
+                            {String(d.heading)}
+                          </h3>
+                        )}
+                        {Boolean(d.body) && (
+                          <p className="text-[11px] text-zinc-300 leading-relaxed whitespace-pre-line">
+                            {String(d.body)}
+                          </p>
+                        )}
+                        {Boolean(d.ctaLabel) && (
+                          <span
+                            className="inline-block mt-1 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-black"
+                            style={{ backgroundColor: style.accentColor }}
+                          >
+                            {String(d.ctaLabel)}
+                          </span>
+                        )}
+                      </div>
+                    </section>
+                  );
+                }
+
+                if (block.type === "spacer") {
+                  const py =
+                    d.height === "sm" ? "py-3" : d.height === "lg" ? "py-10" : "py-6";
+                  return (
+                    <div key={block.id} className={`px-6 ${py}`}>
+                      {Boolean(d.showLine) && (
+                        <div
+                          className="h-px w-full"
+                          style={{ backgroundColor: String(d.lineColor || "#27272A") }}
+                        />
+                      )}
+                    </div>
+                  );
+                }
+
+                return null;
+              })}
+            </div>
+          )}
+
+          {showFooter && (
+            <div className="border-t border-zinc-800 px-4 py-3 flex items-center justify-between text-[9px] uppercase tracking-wider text-zinc-500">
+              <span>TS1 · THE STRATEGIST ONE</span>
+              <span>TERMOS · UNIVERSO · SUPERLICENSE</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
+        <span>
+          Fontes: <strong className="text-zinc-300">{style.headingFont}</strong> /{" "}
+          <strong className="text-zinc-300">{style.bodyFont}</strong>
+        </span>
+        <span>
+          Blocos: <strong className="text-zinc-300">{blocks.length}</strong> · Overlay:{" "}
+          <strong className="text-zinc-300">{style.overlayOpacity}%</strong>
+        </span>
+      </div>
+    </div>
+  );
+}

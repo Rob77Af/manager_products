@@ -10,7 +10,9 @@ import {
   isValidTitlePosition,
   normalizeCustomPagePath,
   sanitizeManagedPageConfig,
+  type ManagedPageBlock,
   type ManagedPageConfig,
+  type ManagedPageStyle,
   type ManagedPageTemplate,
   type TitlePosition,
 } from "@/lib/site-pages";
@@ -19,13 +21,18 @@ export async function saveSitePageConfigAction(input: {
   projectId: string;
   path: string;
   label?: string;
+  eyebrow?: string;
   title: string;
+  subtitle?: string;
   backgroundImageUrl: string | null;
   showNavbar: boolean;
   showAuthBar?: boolean;
+  showFooter?: boolean;
   titlePosition: TitlePosition;
   published?: boolean;
   template?: ManagedPageTemplate;
+  style?: Partial<ManagedPageStyle>;
+  blocks?: ManagedPageBlock[];
 }) {
   if (!isDatabaseConfigured()) {
     return { ok: false as const, error: "DATABASE_URL não configurada." };
@@ -66,19 +73,27 @@ export async function saveSitePageConfigAction(input: {
       ...existing,
       path: input.path,
       label: input.label ?? existing?.label ?? input.path,
+      eyebrow: input.eyebrow !== undefined ? input.eyebrow : existing?.eyebrow ?? "",
       title: input.title,
+      subtitle: input.subtitle !== undefined ? input.subtitle : existing?.subtitle ?? "",
       backgroundImageUrl: cleanBg || null,
       showNavbar: input.showNavbar,
       showAuthBar:
         typeof input.showAuthBar === "boolean"
           ? input.showAuthBar
           : existing?.showAuthBar ?? true,
+      showFooter:
+        typeof input.showFooter === "boolean"
+          ? input.showFooter
+          : existing?.showFooter ?? true,
       titlePosition: input.titlePosition,
       published:
         typeof input.published === "boolean"
           ? input.published
           : existing?.published ?? true,
       template: input.template ?? existing?.template ?? "clean-hero",
+      style: input.style ? { ...existing?.style, ...input.style } : existing?.style,
+      blocks: input.blocks !== undefined ? input.blocks : existing?.blocks ?? [],
       updatedAt: now,
     },
     existing
@@ -122,6 +137,8 @@ export async function saveSitePageConfigAction(input: {
       path: nextPage.path,
       showNavbar: nextPage.showNavbar,
       titlePosition: nextPage.titlePosition,
+      headingFont: nextPage.style.headingFont,
+      blocksCount: nextPage.blocks.length,
       hasBackground: Boolean(nextPage.backgroundImageUrl),
     },
   });

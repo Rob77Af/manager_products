@@ -2,13 +2,18 @@
 
 import { useMemo, useState, useTransition } from "react";
 import {
+  Blocks,
   Check,
   ExternalLink,
-  Eye,
+  Image as ImageIcon,
   LayoutTemplate,
+  Palette,
   Plus,
+  RotateCcw,
   Save,
+  Sparkles,
   Trash2,
+  Type,
 } from "lucide-react";
 import {
   createCustomSitePageAction,
@@ -17,11 +22,26 @@ import {
 } from "@/app/actions/site-pages";
 import type { ProjectGalleryItem } from "@/lib/project-gallery";
 import {
+  ARTISTIC_PRESETS,
+  DEFAULT_PAGE_STYLE,
+  PAGE_FONT_OPTIONS,
   TITLE_POSITION_OPTIONS,
+  type BackgroundPositionKey,
+  type BackgroundSizeKey,
+  type ContentMaxWidthKey,
+  type ManagedPageBlock,
   type ManagedPageConfig,
+  type ManagedPageStyle,
   type ManagedPageTemplate,
+  type PageFontId,
   type TitlePosition,
+  type TitleSizeKey,
+  type TitleTrackingKey,
+  type TitleWeightKey,
 } from "@/lib/site-pages";
+import { ImageAssetPicker } from "./image-asset-picker";
+import { PageBlocksEditor } from "./page-blocks-editor";
+import { PageLivePreview } from "./page-live-preview";
 
 interface SitePagesManagerProps {
   projectId: string;
@@ -32,28 +52,7 @@ interface SitePagesManagerProps {
   galleryItems: ProjectGalleryItem[];
 }
 
-function getPreviewPositionClasses(position: TitlePosition): string {
-  switch (position) {
-    case "top-left":
-      return "items-start justify-start text-left";
-    case "top-center":
-      return "items-start justify-center text-center";
-    case "top-right":
-      return "items-start justify-end text-right";
-    case "center-left":
-      return "items-center justify-start text-left";
-    case "center":
-      return "items-center justify-center text-center";
-    case "center-right":
-      return "items-center justify-end text-right";
-    case "bottom-left":
-      return "items-end justify-start text-left";
-    case "bottom-center":
-      return "items-end justify-center text-center";
-    case "bottom-right":
-      return "items-end justify-end text-right";
-  }
-}
+type InspectorTab = "hero" | "typography" | "background" | "blocks";
 
 export function SitePagesManager({
   projectId,
@@ -65,10 +64,11 @@ export function SitePagesManager({
 }: SitePagesManagerProps) {
   const [pages, setPages] = useState<ManagedPageConfig[]>(initialPages);
   const [selectedPath, setSelectedPath] = useState<string>(initialPages[0]?.path ?? "/");
+  const [activeTab, setActiveTab] = useState<InspectorTab>("hero");
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  // Create custom page modal/drawer inline
+  // Create custom page drawer
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newSlug, setNewSlug] = useState("");
   const [newLabel, setNewLabel] = useState("");
@@ -82,25 +82,41 @@ export function SitePagesManager({
 
   // Draft form state synced with selected page
   const [draftLabel, setDraftLabel] = useState(activePage?.label ?? "");
+  const [draftEyebrow, setDraftEyebrow] = useState(activePage?.eyebrow ?? "");
   const [draftTitle, setDraftTitle] = useState(activePage?.title ?? "");
+  const [draftSubtitle, setDraftSubtitle] = useState(activePage?.subtitle ?? "");
   const [draftBgUrl, setDraftBgUrl] = useState(activePage?.backgroundImageUrl ?? "");
   const [draftShowNavbar, setDraftShowNavbar] = useState(activePage?.showNavbar ?? true);
   const [draftShowAuthBar, setDraftShowAuthBar] = useState(activePage?.showAuthBar ?? true);
+  const [draftShowFooter, setDraftShowFooter] = useState(activePage?.showFooter ?? true);
   const [draftTitlePosition, setDraftTitlePosition] = useState<TitlePosition>(
     activePage?.titlePosition ?? "center"
   );
   const [draftPublished, setDraftPublished] = useState(activePage?.published ?? true);
+  const [draftStyle, setDraftStyle] = useState<ManagedPageStyle>(
+    activePage?.style ?? { ...DEFAULT_PAGE_STYLE }
+  );
+  const [draftBlocks, setDraftBlocks] = useState<ManagedPageBlock[]>(activePage?.blocks ?? []);
 
   const selectPage = (page: ManagedPageConfig) => {
     setSelectedPath(page.path);
     setDraftLabel(page.label);
+    setDraftEyebrow(page.eyebrow ?? "");
     setDraftTitle(page.title);
+    setDraftSubtitle(page.subtitle ?? "");
     setDraftBgUrl(page.backgroundImageUrl ?? "");
     setDraftShowNavbar(page.showNavbar);
     setDraftShowAuthBar(page.showAuthBar);
+    setDraftShowFooter(page.showFooter ?? true);
     setDraftTitlePosition(page.titlePosition);
     setDraftPublished(page.published);
+    setDraftStyle({ ...DEFAULT_PAGE_STYLE, ...(page.style ?? {}) });
+    setDraftBlocks(Array.isArray(page.blocks) ? page.blocks : []);
     setFeedback(null);
+  };
+
+  const patchStyle = (patch: Partial<ManagedPageStyle>) => {
+    setDraftStyle((prev) => ({ ...prev, ...patch }));
   };
 
   const cleanBaseUrl = (projectBaseUrl ?? "").replace(/\/+$/, "");
@@ -113,13 +129,18 @@ export function SitePagesManager({
         projectId,
         path: activePage.path,
         label: draftLabel,
+        eyebrow: draftEyebrow,
         title: draftTitle,
+        subtitle: draftSubtitle,
         backgroundImageUrl: draftBgUrl.trim() || null,
         showNavbar: draftShowNavbar,
         showAuthBar: draftShowAuthBar,
+        showFooter: draftShowFooter,
         titlePosition: draftTitlePosition,
         published: draftPublished,
         template: activePage.template,
+        style: draftStyle,
+        blocks: draftBlocks,
       });
 
       if (!res.ok) {
@@ -130,7 +151,7 @@ export function SitePagesManager({
       setPages(res.pages);
       setFeedback({
         type: "ok",
-        text: `Configuração da página ${activePage.path} salva e publicada na API site-config.`,
+        text: `Direção artística da página ${activePage.path} salva e publicada via site-config.`,
       });
     });
   };
@@ -161,7 +182,7 @@ export function SitePagesManager({
       selectPage(res.page);
       setFeedback({
         type: "ok",
-        text: `Página limpa criada em ${res.page.path}. Pronta para consumo via API Manager Products.`,
+        text: `Página estática criada em ${res.page.path}. Personalize fontes, textos, imagens e blocos abaixo.`,
       });
     });
   };
@@ -182,17 +203,26 @@ export function SitePagesManager({
     });
   };
 
+  const tabs: Array<{ id: InspectorTab; label: string; icon: typeof Type; badge?: number }> = [
+    { id: "hero", label: "Hero & Textos", icon: Type },
+    { id: "typography", label: "Fontes & Cores", icon: Palette },
+    { id: "background", label: "Fundo & Mídia", icon: ImageIcon },
+    { id: "blocks", label: "Blocos", icon: Blocks, badge: draftBlocks.length },
+  ];
+
   return (
     <div className="space-y-5">
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-4">
         <div>
           <h1 className="text-lg font-semibold text-zinc-100 flex items-center gap-2">
             <LayoutTemplate className="h-5 w-5 text-amber-400" />
-            Páginas &amp; Layout — {projectName}
+            Estúdio de Páginas — {projectName}
           </h1>
           <p className="text-xs text-zinc-400 mt-1">
-            Edite background, exibição de Navbar e posicionamento de título das páginas do projeto
-            ou crie novas páginas limpas em <code className="text-amber-300">/p/[slug]</code> via{" "}
+            Controle artístico completo (fontes, cores, textos, imagens, overlay e blocos) para
+            páginas estáticas como a Home (<code className="text-amber-300">/</code>) e novas rotas{" "}
+            <code className="text-amber-300">/p/[slug]</code> via{" "}
             <code className="text-zinc-300">/api/v1/projects/{projectSlug}/site-config</code>.
           </p>
         </div>
@@ -203,7 +233,7 @@ export function SitePagesManager({
           className="inline-flex items-center gap-1.5 bg-amber-400 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-300 transition-colors cursor-pointer"
         >
           <Plus className="h-4 w-4" />
-          Nova Página Limpa (/p/slug)
+          Nova Página Estática (/p/slug)
         </button>
       </div>
 
@@ -219,11 +249,12 @@ export function SitePagesManager({
         </div>
       )}
 
+      {/* Create Custom Page Drawer */}
       {showCreateForm && (
         <div className="border border-amber-400/40 bg-zinc-900/70 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-amber-300">
-              Criar Nova Página Limpa (Template Base + URL)
+              Criar Nova Página Estática (/p/[slug])
             </h2>
             <button
               type="button"
@@ -260,7 +291,7 @@ export function SitePagesManager({
             </div>
             <div className="space-y-1">
               <label className="text-[10px] uppercase tracking-wider text-zinc-400">
-                Título exibido na página
+                Título principal
               </label>
               <input
                 type="text"
@@ -281,7 +312,7 @@ export function SitePagesManager({
                 className="w-full border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-amber-400"
               >
                 <option value="clean-hero">Clean Hero (Tela Cheia)</option>
-                <option value="editorial">Editorial (Pronto para Blocos)</option>
+                <option value="editorial">Editorial (Com Blocos)</option>
               </select>
             </div>
           </div>
@@ -299,11 +330,12 @@ export function SitePagesManager({
         </div>
       )}
 
+      {/* Main Studio Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Lista de Páginas */}
-        <aside className="lg:col-span-3 space-y-2 border border-zinc-800 bg-zinc-900/40 p-3">
+        {/* Sidebar: Managed Pages */}
+        <aside className="lg:col-span-2 space-y-2 border border-zinc-800 bg-zinc-900/40 p-3">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 px-1">
-            Páginas Gerenciadas ({pages.length})
+            Páginas ({pages.length})
           </div>
           <div className="space-y-1.5">
             {pages.map((p) => {
@@ -313,16 +345,16 @@ export function SitePagesManager({
                   key={p.path}
                   type="button"
                   onClick={() => selectPage(p)}
-                  className={`w-full border px-3 py-2 text-left transition-colors cursor-pointer ${
+                  className={`w-full border px-2.5 py-2 text-left transition-colors cursor-pointer ${
                     isSelected
                       ? "border-amber-400 bg-amber-400/10 text-zinc-100"
                       : "border-zinc-800 bg-zinc-950/60 text-zinc-300 hover:border-zinc-600"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-1.5">
                     <span className="text-xs font-semibold truncate">{p.label}</span>
                     <span
-                      className={`text-[9px] uppercase px-1.5 py-0.5 border ${
+                      className={`text-[9px] uppercase px-1 py-0.5 border shrink-0 ${
                         p.kind === "existing"
                           ? "border-zinc-700 text-zinc-400"
                           : "border-amber-400/40 text-amber-300"
@@ -331,25 +363,27 @@ export function SitePagesManager({
                       {p.kind === "existing" ? "Nativa" : "Nova"}
                     </span>
                   </div>
-                  <div className="text-[11px] text-zinc-400 mt-0.5 truncate">{p.path}</div>
+                  <div className="text-[10px] text-zinc-400 mt-0.5 truncate">{p.path}</div>
                 </button>
               );
             })}
           </div>
         </aside>
 
-        {/* Editor + Preview */}
+        {/* Inspector + Live Preview */}
         {activePage && (
-          <div className="lg:col-span-9 grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-10 grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+            {/* Inspector Column */}
             <div className="xl:col-span-6 border border-zinc-800 bg-zinc-900/40 p-4 space-y-4">
-              <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-3">
+              {/* Top Bar of Inspector */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
                 <div>
                   <h2 className="text-sm font-semibold text-zinc-100">{activePage.label}</h2>
                   <p className="text-[11px] text-zinc-400">
                     Rota: <span className="text-amber-300">{activePage.path}</span>
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   {cleanBaseUrl && (
                     <a
                       href={`${cleanBaseUrl}${activePage.path}`}
@@ -375,183 +409,551 @@ export function SitePagesManager({
                 </div>
               </div>
 
-              <div className="space-y-3">
-                <div className="space-y-1">
-                  <label className="text-[10px] uppercase tracking-wider text-zinc-400">
-                    Título da Página
-                  </label>
-                  <input
-                    type="text"
-                    value={draftTitle}
-                    onChange={(e) => setDraftTitle(e.target.value)}
-                    placeholder="Ex: THE STRATEGIST ONE"
-                    className="w-full border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-amber-400"
-                  />
-                </div>
+              {/* Tabs */}
+              <div className="grid grid-cols-4 gap-1 border-b border-zinc-800 pb-2">
+                {tabs.map((tab) => {
+                  const Icon = tab.icon;
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`flex items-center justify-center gap-1.5 px-2 py-2 text-[11px] font-medium border transition-colors cursor-pointer ${
+                        active
+                          ? "border-amber-400 bg-amber-400/15 text-amber-200"
+                          : "border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700"
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">{tab.label}</span>
+                      {typeof tab.badge === "number" && tab.badge > 0 && (
+                        <span className="text-[9px] bg-amber-400 text-zinc-950 font-bold px-1">
+                          {tab.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase tracking-wider text-zinc-400">
-                    Imagem de Background (URL ou Galeria)
-                  </label>
-                  <input
-                    type="text"
-                    value={draftBgUrl}
-                    onChange={(e) => setDraftBgUrl(e.target.value)}
-                    placeholder="https://... ou /f1_hero_banner.jpg (vazio = padrão)"
-                    className="w-full border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-amber-400"
-                  />
-                  {galleryItems.length > 0 && (
-                    <div className="flex gap-1.5 overflow-x-auto pb-1 pt-0.5">
+              {/* TAB 1: HERO & TEXTOS */}
+              {activeTab === "hero" && (
+                <div className="space-y-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                        Eyebrow / Selo Acima do Título
+                      </label>
+                      <input
+                        type="text"
+                        value={draftEyebrow}
+                        onChange={(e) => setDraftEyebrow(e.target.value)}
+                        placeholder="Ex: TEMPORADA 2026 · PITWALL"
+                        className="w-full border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-amber-400"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                        Largura do Bloco de Texto
+                      </label>
+                      <select
+                        aria-label="Largura do bloco de texto"
+                        value={draftStyle.contentMaxWidth}
+                        onChange={(e) =>
+                          patchStyle({ contentMaxWidth: e.target.value as ContentMaxWidthKey })
+                        }
+                        className="w-full border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-amber-400"
+                      >
+                        <option value="sm">Compacta (55%)</option>
+                        <option value="md">Média (72%)</option>
+                        <option value="lg">Ampla (86%)</option>
+                        <option value="full">Largura Total (100%)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                      Título Principal (Hero)
+                    </label>
+                    <input
+                      type="text"
+                      value={draftTitle}
+                      onChange={(e) => setDraftTitle(e.target.value)}
+                      placeholder="Ex: THE STRATEGIST ONE"
+                      className="w-full border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-amber-400"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                      Subtítulo / Deck (Opcional)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={draftSubtitle}
+                      onChange={(e) => setDraftSubtitle(e.target.value)}
+                      placeholder="Texto de apoio exibido abaixo do título principal..."
+                      className="w-full border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-amber-400"
+                    />
+                  </div>
+
+                  {/* 3x3 Position Grid */}
+                  <div className="space-y-1.5 border-t border-zinc-800 pt-3">
+                    <label className="text-[10px] uppercase tracking-wider text-zinc-400 block">
+                      Posicionamento do Título (Grade 3×3)
+                    </label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {TITLE_POSITION_OPTIONS.map((opt) => {
+                        const active = draftTitlePosition === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setDraftTitlePosition(opt.value)}
+                            className={`border px-2 py-2 text-[10px] font-medium transition-colors cursor-pointer ${
+                              active
+                                ? "border-amber-400 bg-amber-400/15 text-amber-200"
+                                : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200"
+                            }`}
+                          >
+                            {opt.shortLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Interface Chrome Toggles */}
+                  <div className="space-y-2 border-t border-zinc-800 pt-3">
+                    <label className="flex items-center justify-between gap-2 text-xs text-zinc-200 cursor-pointer">
+                      <span>Exibir Navbar principal</span>
+                      <input
+                        type="checkbox"
+                        checked={draftShowNavbar}
+                        onChange={(e) => setDraftShowNavbar(e.target.checked)}
+                        className="accent-amber-400 h-4 w-4"
+                      />
+                    </label>
+
+                    {activePage.path === "/" && (
+                      <label className="flex items-center justify-between gap-2 text-xs text-zinc-300 cursor-pointer">
+                        <span>Exibir barra secundária de acesso (Entrar / Alistar-se)</span>
+                        <input
+                          type="checkbox"
+                          checked={draftShowAuthBar}
+                          onChange={(e) => setDraftShowAuthBar(e.target.checked)}
+                          className="accent-amber-400 h-4 w-4"
+                        />
+                      </label>
+                    )}
+
+                    <label className="flex items-center justify-between gap-2 text-xs text-zinc-300 cursor-pointer">
+                      <span>Exibir Rodapé (Footer)</span>
+                      <input
+                        type="checkbox"
+                        checked={draftShowFooter}
+                        onChange={(e) => setDraftShowFooter(e.target.checked)}
+                        className="accent-amber-400 h-4 w-4"
+                      />
+                    </label>
+
+                    {activePage.kind === "custom" && (
+                      <label className="flex items-center justify-between gap-2 text-xs text-zinc-300 cursor-pointer">
+                        <span>Página publicada (visível em {activePage.path})</span>
+                        <input
+                          type="checkbox"
+                          checked={draftPublished}
+                          onChange={(e) => setDraftPublished(e.target.checked)}
+                          className="accent-amber-400 h-4 w-4"
+                        />
+                      </label>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: FONTES & CORES */}
+              {activeTab === "typography" && (
+                <div className="space-y-4">
+                  {/* Artistic Presets */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] uppercase tracking-wider text-zinc-400 flex items-center gap-1">
+                        <Sparkles className="h-3 w-3 text-amber-400" />
+                        Presets Artísticos (1 clique)
+                      </span>
                       <button
                         type="button"
-                        onClick={() => setDraftBgUrl("")}
-                        className="shrink-0 border border-zinc-700 px-2 py-1 text-[10px] text-zinc-300 hover:border-amber-400 cursor-pointer"
+                        onClick={() => setDraftStyle({ ...DEFAULT_PAGE_STYLE })}
+                        className="inline-flex items-center gap-1 text-[10px] text-zinc-400 hover:text-amber-300 cursor-pointer"
                       >
-                        Padrão
+                        <RotateCcw className="h-3 w-3" />
+                        Restaurar Padrão
                       </button>
-                      {galleryItems.slice(0, 10).map((item) => (
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {ARTISTIC_PRESETS.map((preset) => (
                         <button
-                          key={item.id}
+                          key={preset.id}
                           type="button"
-                          onClick={() => setDraftBgUrl(item.imageUrl)}
-                          className="shrink-0 w-12 h-9 border border-zinc-800 hover:border-amber-400 overflow-hidden cursor-pointer"
-                          title={item.label}
+                          onClick={() => patchStyle(preset.style)}
+                          className="border border-zinc-800 bg-zinc-950 p-2 text-left hover:border-amber-400 transition-colors cursor-pointer"
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={item.imageUrl}
-                            alt={item.label}
-                            className="w-full h-full object-cover"
-                          />
+                          <div className="text-[11px] font-semibold text-zinc-100">
+                            {preset.name}
+                          </div>
+                          <div className="text-[10px] text-zinc-500 line-clamp-1">
+                            {preset.description}
+                          </div>
                         </button>
                       ))}
                     </div>
-                  )}
-                </div>
+                  </div>
 
-                {/* Toggles de Navbar e Barra de Acesso */}
-                <div className="space-y-2 border-t border-zinc-800 pt-3">
-                  <label className="flex items-center justify-between gap-2 text-xs text-zinc-200 cursor-pointer">
-                    <span>Exibir Navbar principal (padrão ativo)</span>
-                    <input
-                      type="checkbox"
-                      checked={draftShowNavbar}
-                      onChange={(e) => setDraftShowNavbar(e.target.checked)}
-                      className="accent-amber-400 h-4 w-4"
-                    />
-                  </label>
+                  {/* Font Selectors */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-zinc-800 pt-3">
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                        Fonte dos Títulos (Display)
+                      </label>
+                      <select
+                        aria-label="Fonte dos títulos"
+                        value={draftStyle.headingFont}
+                        onChange={(e) =>
+                          patchStyle({ headingFont: e.target.value as PageFontId })
+                        }
+                        className="w-full border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-amber-400"
+                      >
+                        {PAGE_FONT_OPTIONS.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.label} — {f.category}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                        Fonte do Corpo &amp; Textos
+                      </label>
+                      <select
+                        aria-label="Fonte do corpo"
+                        value={draftStyle.bodyFont}
+                        onChange={(e) =>
+                          patchStyle({ bodyFont: e.target.value as PageFontId })
+                        }
+                        className="w-full border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-amber-400"
+                      >
+                        {PAGE_FONT_OPTIONS.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.label} — {f.category}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
 
-                  {activePage.path === "/" && (
-                    <label className="flex items-center justify-between gap-2 text-xs text-zinc-300 cursor-pointer">
-                      <span>Exibir barra secundária de acesso (Entrar / Alistar-se)</span>
+                  {/* Size, Weight, Tracking */}
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                        Tamanho
+                      </label>
+                      <select
+                        aria-label="Tamanho do título"
+                        value={draftStyle.titleSize}
+                        onChange={(e) =>
+                          patchStyle({ titleSize: e.target.value as TitleSizeKey })
+                        }
+                        className="w-full border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100"
+                      >
+                        <option value="sm">Pequeno (SM)</option>
+                        <option value="md">Médio (MD)</option>
+                        <option value="lg">Grande (LG)</option>
+                        <option value="xl">Extra (XL)</option>
+                        <option value="2xl">Pôster (2XL)</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                        Peso
+                      </label>
+                      <select
+                        aria-label="Peso da fonte"
+                        value={draftStyle.titleWeight}
+                        onChange={(e) =>
+                          patchStyle({ titleWeight: e.target.value as TitleWeightKey })
+                        }
+                        className="w-full border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100"
+                      >
+                        <option value="400">Regular (400)</option>
+                        <option value="600">SemiBold (600)</option>
+                        <option value="700">Bold (700)</option>
+                        <option value="800">ExtraBold (800)</option>
+                        <option value="900">Black (900)</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                        Espaçamento
+                      </label>
+                      <select
+                        aria-label="Espaçamento entre letras"
+                        value={draftStyle.titleTracking}
+                        onChange={(e) =>
+                          patchStyle({ titleTracking: e.target.value as TitleTrackingKey })
+                        }
+                        className="w-full border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100"
+                      >
+                        <option value="tight">Justo</option>
+                        <option value="normal">Normal</option>
+                        <option value="wide">Aberto</option>
+                        <option value="widest">Editorial Amplo</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Style Switches */}
+                  <div className="grid grid-cols-3 gap-2">
+                    <label className="flex items-center gap-2 border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-zinc-200 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={draftShowAuthBar}
-                        onChange={(e) => setDraftShowAuthBar(e.target.checked)}
-                        className="accent-amber-400 h-4 w-4"
+                        checked={draftStyle.titleItalic}
+                        onChange={(e) => patchStyle({ titleItalic: e.target.checked })}
+                        className="accent-amber-400"
                       />
+                      Itálico
                     </label>
-                  )}
-
-                  {activePage.kind === "custom" && (
-                    <label className="flex items-center justify-between gap-2 text-xs text-zinc-300 cursor-pointer">
-                      <span>Página publicada (visível em {activePage.path})</span>
+                    <label className="flex items-center gap-2 border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-zinc-200 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={draftPublished}
-                        onChange={(e) => setDraftPublished(e.target.checked)}
-                        className="accent-amber-400 h-4 w-4"
+                        checked={draftStyle.titleUppercase}
+                        onChange={(e) => patchStyle({ titleUppercase: e.target.checked })}
+                        className="accent-amber-400"
                       />
+                      Caixa Alta
                     </label>
-                  )}
-                </div>
+                    <label className="flex items-center gap-2 border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-zinc-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={draftStyle.titleStroke}
+                        onChange={(e) => patchStyle({ titleStroke: e.target.checked })}
+                        className="accent-amber-400"
+                      />
+                      Contorno
+                    </label>
+                  </div>
 
-                {/* Seletor visual 3x3 de Posição do Título */}
-                <div className="space-y-1.5 border-t border-zinc-800 pt-3">
-                  <label className="text-[10px] uppercase tracking-wider text-zinc-400 block">
-                    Posicionamento do Título (Grade 3×3)
-                  </label>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {TITLE_POSITION_OPTIONS.map((opt) => {
-                      const active = draftTitlePosition === opt.value;
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          onClick={() => setDraftTitlePosition(opt.value)}
-                          className={`border px-2 py-2 text-[10px] font-medium transition-colors cursor-pointer ${
-                            active
-                              ? "border-amber-400 bg-amber-400/15 text-amber-200"
-                              : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200"
-                          }`}
-                        >
-                          {opt.shortLabel}
-                        </button>
-                      );
-                    })}
+                  {/* Colors */}
+                  <div className="grid grid-cols-3 gap-3 border-t border-zinc-800 pt-3">
+                    <label className="space-y-1 text-[10px] uppercase tracking-wider text-zinc-400">
+                      <span>Cor do Título</span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="color"
+                          value={draftStyle.titleColor}
+                          onChange={(e) => patchStyle({ titleColor: e.target.value })}
+                          className="h-8 w-10 border border-zinc-800 bg-zinc-950 cursor-pointer"
+                        />
+                        <input
+                          type="text"
+                          value={draftStyle.titleColor}
+                          onChange={(e) => patchStyle({ titleColor: e.target.value })}
+                          className="w-full border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-[11px] text-zinc-200"
+                        />
+                      </div>
+                    </label>
+                    <label className="space-y-1 text-[10px] uppercase tracking-wider text-zinc-400">
+                      <span>Cor do Subtítulo</span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="color"
+                          value={draftStyle.subtitleColor}
+                          onChange={(e) => patchStyle({ subtitleColor: e.target.value })}
+                          className="h-8 w-10 border border-zinc-800 bg-zinc-950 cursor-pointer"
+                        />
+                        <input
+                          type="text"
+                          value={draftStyle.subtitleColor}
+                          onChange={(e) => patchStyle({ subtitleColor: e.target.value })}
+                          className="w-full border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-[11px] text-zinc-200"
+                        />
+                      </div>
+                    </label>
+                    <label className="space-y-1 text-[10px] uppercase tracking-wider text-zinc-400">
+                      <span>Cor de Destaque</span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="color"
+                          value={draftStyle.accentColor}
+                          onChange={(e) => patchStyle({ accentColor: e.target.value })}
+                          className="h-8 w-10 border border-zinc-800 bg-zinc-950 cursor-pointer"
+                        />
+                        <input
+                          type="text"
+                          value={draftStyle.accentColor}
+                          onChange={(e) => patchStyle({ accentColor: e.target.value })}
+                          className="w-full border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-[11px] text-zinc-200"
+                        />
+                      </div>
+                    </label>
                   </div>
                 </div>
-              </div>
+              )}
 
-              <div className="pt-2 border-t border-zinc-800 flex justify-end">
+              {/* TAB 3: FUNDO & MÍDIA */}
+              {activeTab === "background" && (
+                <div className="space-y-4">
+                  <ImageAssetPicker
+                    label="Imagem de Background do Hero"
+                    value={draftBgUrl}
+                    onChange={setDraftBgUrl}
+                    galleryItems={galleryItems}
+                    placeholder="https://... ou /f1_hero_banner.jpg (vazio = padrão)"
+                    allowClearLabel="Usar Padrão"
+                  />
+
+                  <div className="grid grid-cols-2 gap-3 border-t border-zinc-800 pt-3">
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                        Enquadramento Focal
+                      </label>
+                      <select
+                        aria-label="Enquadramento focal da imagem"
+                        value={draftStyle.backgroundPosition}
+                        onChange={(e) =>
+                          patchStyle({
+                            backgroundPosition: e.target.value as BackgroundPositionKey,
+                          })
+                        }
+                        className="w-full border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100"
+                      >
+                        <option value="center">Centro</option>
+                        <option value="top">Topo</option>
+                        <option value="bottom">Base</option>
+                        <option value="left">Esquerda</option>
+                        <option value="right">Direita</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                        Ajuste da Imagem
+                      </label>
+                      <select
+                        aria-label="Ajuste da imagem"
+                        value={draftStyle.backgroundSize}
+                        onChange={(e) =>
+                          patchStyle({ backgroundSize: e.target.value as BackgroundSizeKey })
+                        }
+                        className="w-full border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100"
+                      >
+                        <option value="cover">Preencher Tela (Cover)</option>
+                        <option value="contain">Conter Inteira (Contain)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 border-t border-zinc-800 pt-3">
+                    <label className="space-y-1 text-[10px] uppercase tracking-wider text-zinc-400">
+                      <span>Cor de Fundo da Página</span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="color"
+                          value={draftStyle.backgroundColor}
+                          onChange={(e) => patchStyle({ backgroundColor: e.target.value })}
+                          className="h-8 w-10 border border-zinc-800 bg-zinc-950 cursor-pointer"
+                        />
+                        <input
+                          type="text"
+                          value={draftStyle.backgroundColor}
+                          onChange={(e) => patchStyle({ backgroundColor: e.target.value })}
+                          className="w-full border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-200"
+                        />
+                      </div>
+                    </label>
+                    <label className="space-y-1 text-[10px] uppercase tracking-wider text-zinc-400">
+                      <span>Cor do Overlay (Película)</span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="color"
+                          value={draftStyle.overlayColor}
+                          onChange={(e) => patchStyle({ overlayColor: e.target.value })}
+                          className="h-8 w-10 border border-zinc-800 bg-zinc-950 cursor-pointer"
+                        />
+                        <input
+                          type="text"
+                          value={draftStyle.overlayColor}
+                          onChange={(e) => patchStyle({ overlayColor: e.target.value })}
+                          className="w-full border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-200"
+                        />
+                      </div>
+                    </label>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-zinc-400">
+                      <span>Intensidade do Overlay</span>
+                      <span className="text-amber-300 font-semibold tabular-nums">
+                        {draftStyle.overlayOpacity}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={90}
+                      step={5}
+                      value={draftStyle.overlayOpacity}
+                      onChange={(e) => patchStyle({ overlayOpacity: Number(e.target.value) })}
+                      className="w-full accent-amber-400 cursor-pointer"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 4: BLOCOS */}
+              {activeTab === "blocks" && (
+                <PageBlocksEditor
+                  blocks={draftBlocks}
+                  onChange={setDraftBlocks}
+                  galleryItems={galleryItems}
+                  accentColor={draftStyle.accentColor}
+                />
+              )}
+
+              {/* Save Footer */}
+              <div className="pt-3 border-t border-zinc-800 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-zinc-500">
+                  Alterações sincronizam imediatamente via API{" "}
+                  <code className="text-zinc-400">site-config</code>.
+                </span>
                 <button
                   type="button"
                   disabled={isPending}
                   onClick={handleSave}
-                  className="inline-flex items-center gap-1.5 bg-amber-400 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-300 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 bg-amber-400 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-300 disabled:opacity-50 cursor-pointer shrink-0"
                 >
                   <Save className="h-3.5 w-3.5" />
-                  {isPending ? "Salvando..." : "Salvar alterações"}
+                  {isPending ? "Salvando..." : "Salvar e Publicar"}
                 </button>
               </div>
             </div>
 
-            {/* Pré-visualização ao vivo */}
-            <div className="xl:col-span-6 border border-zinc-800 bg-zinc-950 p-4 space-y-3">
-              <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                <span className="inline-flex items-center gap-1.5 uppercase tracking-wider font-semibold text-zinc-300">
-                  <Eye className="h-3.5 w-3.5 text-amber-400" />
-                  Pré-visualização de Layout
-                </span>
-                <span>{activePage.path}</span>
-              </div>
-
-              <div className="border border-zinc-800 bg-black overflow-hidden flex flex-col aspect-[16/10]">
-                {draftShowNavbar && (
-                  <div className="h-7 bg-black border-b border-zinc-800 px-3 flex items-center justify-between text-[9px] uppercase tracking-wider text-zinc-300 shrink-0">
-                    <span className="font-bold italic text-amber-400">TS1 NAVBAR</span>
-                    <span className="text-zinc-500">LINKS · STATUS</span>
-                  </div>
-                )}
-                {activePage.path === "/" && draftShowAuthBar && (
-                  <div className="h-6 bg-zinc-950 border-b border-zinc-800 px-3 flex items-center justify-between text-[8px] uppercase tracking-wider text-zinc-400 shrink-0">
-                    <span>PRÓXIMO GP</span>
-                    <span>ENTRAR · ALISTAR-SE</span>
-                  </div>
-                )}
-                <div
-                  className={`relative flex-1 bg-zinc-950 bg-cover bg-center p-5 flex ${getPreviewPositionClasses(
-                    draftTitlePosition
-                  )}`}
-                  style={
-                    draftBgUrl.trim()
-                      ? { backgroundImage: `url("${draftBgUrl.trim()}")` }
-                      : undefined
-                  }
-                >
-                  <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/30 to-black/65 pointer-events-none" />
-                  <div className="relative z-10 max-w-[85%]">
-                    <div className="text-base sm:text-lg font-bold italic uppercase tracking-wider text-white drop-shadow">
-                      {draftTitle.trim() || "TÍTULO DA PÁGINA"}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <p className="text-[11px] text-zinc-500">
-                Estrutura preparada para evolução futura com blocos de texto e componentes prontos
-                no campo <code className="text-zinc-400">blocks</code> da API.
-              </p>
+            {/* Live Preview Column */}
+            <div className="xl:col-span-6 xl:sticky xl:top-4">
+              <PageLivePreview
+                path={activePage.path}
+                eyebrow={draftEyebrow}
+                title={draftTitle}
+                subtitle={draftSubtitle}
+                backgroundImageUrl={draftBgUrl}
+                showNavbar={draftShowNavbar}
+                showAuthBar={draftShowAuthBar}
+                showFooter={draftShowFooter}
+                titlePosition={draftTitlePosition}
+                style={draftStyle}
+                blocks={draftBlocks}
+              />
             </div>
           </div>
         )}
