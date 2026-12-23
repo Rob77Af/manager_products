@@ -24,12 +24,17 @@ export async function GET() {
       timestamp,
     });
   } catch (err) {
+    const cause =
+      err && typeof err === "object" && "cause" in err
+        ? (err.cause as { code?: string; message?: string } | undefined)
+        : undefined;
     return NextResponse.json(
       {
         status: "error",
         service: "manager-proj",
         database: "unreachable",
-        error: err instanceof Error ? err.message : "Database error",
+        code: cause?.code ?? null,
+        error: cause?.message || (err instanceof Error ? err.message : "Database error"),
         timestamp,
       },
       { status: 503 }
