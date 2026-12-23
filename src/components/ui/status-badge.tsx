@@ -84,7 +84,7 @@ export function StatusBadge({
 
   return (
     <span
-      className={`inline-flex items-center border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${entry.classes}`}
+      className={`inline-flex items-center whitespace-nowrap shrink-0 border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${entry.classes}`}
     >
       {label ?? entry.defaultLabel}
     </span>

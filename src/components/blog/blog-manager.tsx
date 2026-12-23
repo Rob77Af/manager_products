@@ -55,6 +55,20 @@ type BlogFilterTab =
   | "no_cover"
   | "reported";
 
+const POST_DATE_FORMATTER = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  timeZone: "America/Sao_Paulo",
+});
+
+function formatPostDate(value: Date | string | null | undefined): string | null {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return POST_DATE_FORMATTER.format(date);
+}
+
 export function BlogManager({
   project,
   initialPosts,
@@ -524,37 +538,74 @@ export function BlogManager({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <input
-              type="text"
-              required
-              placeholder="Título da matéria"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-            />
-            <input
-              type="text"
-              placeholder="Slug (opcional, gerado automaticamente)"
-              value={slug}
-              onChange={(e) => setSlug(e.target.value)}
-              className="border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-            />
-            <input
-              type="text"
-              placeholder="Categoria (ex: Editorial F1)"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-            />
-            <div className="flex gap-2">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+            <label className="lg:col-span-7 space-y-1">
+              <span className="block text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                Título
+              </span>
+              <input
+                type="text"
+                required
+                placeholder="Título da matéria"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+              />
+            </label>
+            <label className="lg:col-span-5 space-y-1">
+              <span className="block text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                Slug
+              </span>
+              <input
+                type="text"
+                placeholder="Slug (opcional, gerado automaticamente)"
+                value={slug}
+                onChange={(e) => setSlug(e.target.value)}
+                className="w-full border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+              />
+            </label>
+
+            <label className="lg:col-span-12 space-y-1">
+              <span className="block text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                Subtítulo / Deck
+              </span>
+              <input
+                type="text"
+                placeholder="Subtítulo / Deck (resumo curto)"
+                value={deck}
+                onChange={(e) => setDeck(e.target.value)}
+                className="w-full border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+              />
+            </label>
+
+            <label className="lg:col-span-4 space-y-1">
+              <span className="block text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                Categoria
+              </span>
+              <input
+                type="text"
+                placeholder="Categoria (ex: Editorial F1)"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="w-full border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+              />
+            </label>
+            <label className="lg:col-span-4 space-y-1">
+              <span className="block text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                Autor
+              </span>
               <input
                 type="text"
                 placeholder="Autor"
                 value={authorName}
                 onChange={(e) => setAuthorName(e.target.value)}
-                className="flex-1 border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                className="w-full border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
               />
+            </label>
+            <label className="lg:col-span-4 space-y-1">
+              <span className="block text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                Status
+              </span>
               <select
                 value={status}
                 onChange={(e) =>
@@ -562,31 +613,47 @@ export function BlogManager({
                     e.target.value as "pending_review" | "draft" | "published" | "archived"
                   )
                 }
-                className="border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                className="w-full border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
               >
                 <option value="draft">Rascunho</option>
                 <option value="pending_review">Em revisão</option>
                 <option value="published">Publicado</option>
                 <option value="archived">Arquivado</option>
               </select>
-            </div>
+            </label>
+
+            <label
+              className={`${
+                coverImageUrl.trim() ? "lg:col-span-9" : "lg:col-span-12"
+              } space-y-1`}
+            >
+              <span className="block text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                Imagem de capa (URL)
+              </span>
+              <input
+                type="text"
+                placeholder="URL da imagem de capa (opcional — ou crie no Estúdio Gráfico)"
+                value={coverImageUrl}
+                onChange={(e) => setCoverImageUrl(e.target.value)}
+                className="w-full border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+              />
+            </label>
+            {coverImageUrl.trim() && (
+              <div className="lg:col-span-3 space-y-1">
+                <span className="block text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                  Prévia 16:9
+                </span>
+                <div className="aspect-video border border-zinc-800 bg-zinc-950 overflow-hidden">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={coverImageUrl}
+                    alt={title || "Prévia da capa"}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              </div>
+            )}
           </div>
-
-          <input
-            type="text"
-            placeholder="Subtítulo / Deck (resumo curto)"
-            value={deck}
-            onChange={(e) => setDeck(e.target.value)}
-            className="w-full border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-          />
-
-          <input
-            type="text"
-            placeholder="URL da imagem de capa (opcional — ou crie no Estúdio Gráfico)"
-            value={coverImageUrl}
-            onChange={(e) => setCoverImageUrl(e.target.value)}
-            className="w-full border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-          />
 
           {showAiRewriter && (
             <AiModelSwitcher
@@ -605,7 +672,17 @@ export function BlogManager({
           )}
 
           {viewMode === "preview" ? (
-            <article className="border border-zinc-800 bg-zinc-950/90 p-6 sm:p-8 space-y-4 max-w-3xl">
+            <article className="border border-zinc-800 bg-zinc-950/90 p-6 sm:p-8 space-y-4 max-w-4xl mx-auto">
+              {coverImageUrl.trim() && (
+                <div className="aspect-video w-full border border-zinc-800 bg-zinc-950 overflow-hidden">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={coverImageUrl}
+                    alt={title || "Capa da matéria"}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-2 text-xs uppercase tracking-wider text-indigo-400">
                 <span>{category || "Editorial"}</span>
                 <span className="text-zinc-600">·</span>
@@ -664,7 +741,7 @@ export function BlogManager({
             />
           )}
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 pt-3 border-t border-zinc-800/80">
             <button
               type="submit"
               disabled={isPending}
@@ -684,7 +761,7 @@ export function BlogManager({
       )}
 
       {/* Barra de Filtros e Busca */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="border border-zinc-800/80 bg-zinc-900/40 p-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {tabs
             .filter((t) => t.show)
@@ -695,7 +772,7 @@ export function BlogManager({
                   key={tab.id}
                   type="button"
                   onClick={() => setFilterTab(tab.id)}
-                  className={`border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  className={`border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                     active
                       ? "border-indigo-500/60 bg-indigo-600/20 text-indigo-200"
                       : "border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-zinc-200"
@@ -707,15 +784,26 @@ export function BlogManager({
             })}
         </div>
 
-        <div className="relative w-full lg:w-64">
+        <div className="relative w-full lg:w-72 xl:w-80">
           <Search className="h-3.5 w-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filtrar matérias..."
-            className="w-full border border-zinc-800 bg-zinc-950 pl-8 pr-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500"
+            className="w-full border border-zinc-800 bg-zinc-950 pl-8 pr-8 py-1.5 text-xs text-zinc-100 placeholder-zinc-500"
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-zinc-500 hover:text-zinc-200 cursor-pointer"
+              aria-label="Limpar busca"
+              title="Limpar busca"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -736,14 +824,16 @@ export function BlogManager({
             {filteredPosts.map((post) => {
               const reports = reportCountByPostId[post.id] ?? 0;
               const hasCover = Boolean(post.coverImageUrl);
+              const formattedDate = formatPostDate(post.publishedAt ?? post.createdAt);
               return (
-                <div
+                <article
                   key={post.id}
-                  className="border border-zinc-800 bg-zinc-900/50 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                  className="border border-zinc-800 bg-zinc-900/50 hover:border-zinc-700/80 transition-colors p-4 lg:p-5 flex flex-col gap-3.5"
                 >
-                  <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                  {/* Zona Superior: Capa + Conteúdo */}
+                  <div className="flex flex-col sm:flex-row items-start gap-4 lg:gap-5">
                     {/* Miniatura da Capa (16:9) */}
-                    <div className="hidden sm:block shrink-0 w-28 aspect-video border border-zinc-800 bg-zinc-950 overflow-hidden">
+                    <div className="w-full sm:w-44 lg:w-52 shrink-0 aspect-video border border-zinc-800 bg-zinc-950 overflow-hidden">
                       {hasCover ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
@@ -767,221 +857,264 @@ export function BlogManager({
                       )}
                     </div>
 
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => loadPost(post, "edit")}
-                          className="text-sm font-semibold text-zinc-100 hover:text-indigo-300 text-left cursor-pointer"
-                        >
-                          {post.title}
-                        </button>
-                        <StatusBadge status={post.status} />
-                        {!hasCover && (
-                          <span className="border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
-                            Falta capa
+                    <div className="min-w-0 flex-1 flex flex-col gap-1.5 w-full">
+                      {/* Linha de Status e Metadados */}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <StatusBadge status={post.status} />
+                          <span className="border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-zinc-300 whitespace-nowrap">
+                            {post.category}
                           </span>
-                        )}
-                        {reports > 0 && (
-                          <span className="border border-red-500/30 bg-red-500/15 px-2 py-0.5 text-[10px] uppercase font-semibold text-red-300">
-                            Reportado ({reports})
-                          </span>
-                        )}
+                          {!hasCover && (
+                            <span className="border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300 whitespace-nowrap">
+                              Falta capa
+                            </span>
+                          )}
+                          {reports > 0 && (
+                            <span className="border border-red-500/30 bg-red-500/15 px-2 py-0.5 text-[10px] uppercase font-semibold text-red-300 whitespace-nowrap">
+                              Reportado ({reports})
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="hidden sm:flex items-center gap-2 text-[11px] text-zinc-500 shrink-0">
+                          <span>{post.authorName}</span>
+                          {formattedDate && (
+                            <>
+                              <span className="text-zinc-700">·</span>
+                              <span>{formattedDate}</span>
+                            </>
+                          )}
+                        </div>
                       </div>
 
+                      {/* Título */}
+                      <button
+                        type="button"
+                        onClick={() => loadPost(post, "edit")}
+                        className="text-base lg:text-[17px] font-semibold leading-snug text-zinc-100 hover:text-indigo-300 text-left line-clamp-2 transition-colors cursor-pointer"
+                      >
+                        {post.title}
+                      </button>
+
+                      {/* Deck */}
                       {post.deck && (
-                        <p className="text-xs text-zinc-400 line-clamp-1">{post.deck}</p>
+                        <p className="text-xs sm:text-[13px] text-zinc-400 leading-relaxed line-clamp-2">
+                          {post.deck}
+                        </p>
                       )}
 
-                      <p className="text-[11px] text-zinc-500 truncate">
-                        /{post.slug} · {post.category} · {post.authorName}
-                      </p>
+                      {/* Rodapé de Metadados / Slug */}
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-500">
+                        <span className="font-mono truncate max-w-full">/{post.slug}</span>
+                        <span className="sm:hidden">· {post.authorName}</span>
+                        {post.sourceClipping && (
+                          <>
+                            <span className="text-zinc-700">·</span>
+                            <span className="truncate">{post.sourceClipping}</span>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
 
-                  {/* Ações do Fluxo Editorial */}
-                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => loadPost(post, "preview")}
-                      className="border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 inline-flex items-center gap-1 cursor-pointer"
-                      title="Abrir em modo de leitura"
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                      Ler
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => loadPost(post, "edit")}
-                      className="border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 inline-flex items-center gap-1 cursor-pointer"
-                      title="Editar matéria"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                      Editar
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => loadPost(post, "edit", true)}
-                      className="border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1.5 text-xs font-medium text-indigo-300 hover:bg-indigo-500/20 inline-flex items-center gap-1 cursor-pointer"
-                      title="Abrir editor com assistente de reescrita IA (modelos gratuitos)"
-                    >
-                      <Wand2 className="h-3.5 w-3.5" />
-                      Reescrever IA
-                    </button>
-
-                    {studioEnabled && (
-                      <Link
-                        href={`/graphic-studio?focus=blog-${post.id}`}
-                        className={`border px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1 transition-colors ${
-                          hasCover
-                            ? "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-teal-500/40 hover:text-teal-300"
-                            : "border-teal-500/40 bg-teal-500/15 text-teal-300 hover:bg-teal-500/25"
-                        }`}
-                        title="Abrir esta matéria no Estúdio Gráfico para criar ou editar a capa 16:9"
+                  {/* Zona Inferior: Barra de Ações Editorial */}
+                  <div className="pt-3 border-t border-zinc-800/80 flex flex-wrap items-center justify-between gap-2.5">
+                    {/* Grupo Esquerdo: Leitura / Edição + Produção Visual / Social */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => loadPost(post, "preview")}
+                        className="border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                        title="Abrir em modo de leitura"
                       >
-                        <ImageIcon className="h-3.5 w-3.5" />
-                        {hasCover ? "Trocar Capa" : "Capa no Estúdio"}
-                      </Link>
-                    )}
+                        <Eye className="h-3.5 w-3.5" />
+                        Ler
+                      </button>
 
-                    {socialEnabled && (
-                      <>
-                        {(() => {
-                          const isGeneratingVideo =
-                            activeAction?.postId === post.id && activeAction.type === "video";
-                          const isGeneratingSocial =
-                            activeAction?.postId === post.id && activeAction.type === "social";
-                          return (
-                            <>
-                              <button
-                                type="button"
-                                disabled={isPending || Boolean(activeAction)}
-                                onClick={() => setVoiceModalPost(post)}
-                                className={`border px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed ${
-                                  isGeneratingVideo
-                                    ? "border-amber-400 bg-amber-500/25 text-amber-200"
-                                    : "border-amber-500/30 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 disabled:opacity-50"
-                                }`}
-                                title="Escolher voz (R.Valente ou C.Mendes) e gerar Video Kit 9:16"
-                              >
-                                {isGeneratingVideo ? (
-                                  <>
-                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                    Gerando vídeo...
-                                  </>
-                                ) : (
-                                  <>
-                                    <Film className="h-3.5 w-3.5" />
-                                    Gerar Vídeo
-                                  </>
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isPending || Boolean(activeAction)}
-                                onClick={() => {
-                                  setError(null);
-                                  setNotice(null);
-                                  setActiveAction({
-                                    postId: post.id,
-                                    type: "social",
-                                    title: post.title,
-                                  });
-                                  startTransition(async () => {
-                                    try {
-                                      const res = await generateSocialPackFromBlogAction(post.id);
-                                      if (!res.ok) {
-                                        setError(res.error);
-                                      } else {
-                                        setNotice({ text: res.summary, showSocialLink: true });
+                      <button
+                        type="button"
+                        onClick={() => loadPost(post, "edit")}
+                        className="border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                        title="Editar matéria"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Editar
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => loadPost(post, "edit", true)}
+                        className="border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1.5 text-xs font-medium text-indigo-300 hover:bg-indigo-500/20 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                        title="Abrir editor com assistente de reescrita IA (modelos gratuitos)"
+                      >
+                        <Wand2 className="h-3.5 w-3.5" />
+                        Reescrever IA
+                      </button>
+
+                      {(studioEnabled || socialEnabled) && (
+                        <span
+                          aria-hidden="true"
+                          className="hidden md:block h-4 w-px bg-zinc-800 mx-1"
+                        />
+                      )}
+
+                      {studioEnabled && (
+                        <Link
+                          href={`/graphic-studio?focus=blog-${post.id}`}
+                          className={`border px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                            hasCover
+                              ? "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-teal-500/40 hover:text-teal-300"
+                              : "border-teal-500/40 bg-teal-500/15 text-teal-300 hover:bg-teal-500/25"
+                          }`}
+                          title="Abrir esta matéria no Estúdio Gráfico para criar ou editar a capa 16:9"
+                        >
+                          <ImageIcon className="h-3.5 w-3.5" />
+                          {hasCover ? "Trocar Capa" : "Capa no Estúdio"}
+                        </Link>
+                      )}
+
+                      {socialEnabled && (
+                        <>
+                          {(() => {
+                            const isGeneratingVideo =
+                              activeAction?.postId === post.id && activeAction.type === "video";
+                            const isGeneratingSocial =
+                              activeAction?.postId === post.id && activeAction.type === "social";
+                            return (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isPending || Boolean(activeAction)}
+                                  onClick={() => setVoiceModalPost(post)}
+                                  className={`border px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer disabled:cursor-not-allowed ${
+                                    isGeneratingVideo
+                                      ? "border-amber-400 bg-amber-500/25 text-amber-200"
+                                      : "border-amber-500/30 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 disabled:opacity-50"
+                                  }`}
+                                  title="Escolher voz (R.Valente ou C.Mendes) e gerar Video Kit 9:16"
+                                >
+                                  {isGeneratingVideo ? (
+                                    <>
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                      Gerando vídeo...
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Film className="h-3.5 w-3.5" />
+                                      Gerar Vídeo
+                                    </>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isPending || Boolean(activeAction)}
+                                  onClick={() => {
+                                    setError(null);
+                                    setNotice(null);
+                                    setActiveAction({
+                                      postId: post.id,
+                                      type: "social",
+                                      title: post.title,
+                                    });
+                                    startTransition(async () => {
+                                      try {
+                                        const res = await generateSocialPackFromBlogAction(post.id);
+                                        if (!res.ok) {
+                                          setError(res.error);
+                                        } else {
+                                          setNotice({ text: res.summary, showSocialLink: true });
+                                        }
+                                      } finally {
+                                        setActiveAction(null);
                                       }
-                                    } finally {
-                                      setActiveAction(null);
-                                    }
-                                  });
-                                }}
-                                className={`border px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed ${
-                                  isGeneratingSocial
-                                    ? "border-indigo-400 bg-indigo-500/25 text-indigo-200"
-                                    : "border-indigo-500/30 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25 disabled:opacity-50"
-                                }`}
-                                title="Gerar roteiro TikTok/Shorts, Instagram e X"
-                              >
-                                {isGeneratingSocial ? (
-                                  <>
-                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                    Gerando pack...
-                                  </>
-                                ) : (
-                                  <>
-                                    <Share2 className="h-3.5 w-3.5" />
-                                    Social Pack
-                                  </>
-                                )}
-                              </button>
-                            </>
-                          );
-                        })()}
-                      </>
-                    )}
+                                    });
+                                  }}
+                                  className={`border px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer disabled:cursor-not-allowed ${
+                                    isGeneratingSocial
+                                      ? "border-indigo-400 bg-indigo-500/25 text-indigo-200"
+                                      : "border-indigo-500/30 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25 disabled:opacity-50"
+                                  }`}
+                                  title="Gerar roteiro TikTok/Shorts, Instagram e X"
+                                >
+                                  {isGeneratingSocial ? (
+                                    <>
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                      Gerando pack...
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Share2 className="h-3.5 w-3.5" />
+                                      Social Pack
+                                    </>
+                                  )}
+                                </button>
+                              </>
+                            );
+                          })()}
+                        </>
+                      )}
+                    </div>
 
-                    {post.status === "pending_review" && (
-                      <button
-                        type="button"
-                        disabled={isPending || Boolean(activeAction)}
-                        onClick={() => handleDiscardPost(post)}
-                        className="border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-xs font-medium text-red-300 hover:bg-red-500/20 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                        title="Descartar reportagem sugerida"
-                      >
-                        {discardingId === post.id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Trash2 className="h-3.5 w-3.5" />
-                        )}
-                        {discardingId === post.id ? "Descartando..." : "Descartar"}
-                      </button>
-                    )}
+                    {/* Grupo Direito: Publicação / Descarte / Exclusão */}
+                    <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
+                      {post.status !== "published" && (
+                        <button
+                          type="button"
+                          disabled={isPending || Boolean(activeAction)}
+                          onClick={() => {
+                            setActiveAction({ postId: post.id, type: "publish" });
+                            startTransition(async () => {
+                              try {
+                                await updateBlogStatusAction(post.id, "published");
+                              } finally {
+                                setActiveAction(null);
+                              }
+                            });
+                          }}
+                          className="border border-emerald-500/30 bg-emerald-600/20 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-600/30 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                        >
+                          {activeAction?.postId === post.id && activeAction.type === "publish" ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Check className="h-3.5 w-3.5" />
+                          )}
+                          {activeAction?.postId === post.id && activeAction.type === "publish"
+                            ? "Publicando..."
+                            : "Publicar"}
+                        </button>
+                      )}
 
-                    {post.status !== "published" && (
-                      <button
-                        type="button"
-                        disabled={isPending || Boolean(activeAction)}
-                        onClick={() => {
-                          setActiveAction({ postId: post.id, type: "publish" });
-                          startTransition(async () => {
-                            try {
-                              await updateBlogStatusAction(post.id, "published");
-                            } finally {
-                              setActiveAction(null);
-                            }
-                          });
-                        }}
-                        className="border border-emerald-500/30 bg-emerald-600/20 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-600/30 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                      >
-                        {activeAction?.postId === post.id && activeAction.type === "publish" ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Check className="h-3.5 w-3.5" />
-                        )}
-                        {activeAction?.postId === post.id && activeAction.type === "publish"
-                          ? "Publicando..."
-                          : "Publicar"}
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      disabled={isPending || Boolean(activeAction)}
-                      onClick={() => handleDiscardPost(post)}
-                      className="border border-transparent p-1.5 text-zinc-500 hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-400 cursor-pointer"
-                      title="Excluir matéria"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                      {post.status === "pending_review" ? (
+                        <button
+                          type="button"
+                          disabled={isPending || Boolean(activeAction)}
+                          onClick={() => handleDiscardPost(post)}
+                          className="border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-xs font-medium text-red-300 hover:bg-red-500/20 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                          title="Descartar reportagem sugerida"
+                        >
+                          {discardingId === post.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
+                          {discardingId === post.id ? "Descartando..." : "Descartar"}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isPending || Boolean(activeAction)}
+                          onClick={() => handleDiscardPost(post)}
+                          className="border border-transparent p-1.5 text-zinc-500 hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-400 cursor-pointer disabled:opacity-50"
+                          title="Excluir matéria"
+                          aria-label="Excluir matéria"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>
