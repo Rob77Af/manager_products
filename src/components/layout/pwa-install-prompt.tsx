@@ -64,6 +64,7 @@ export function PwaInstallPrompt() {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker
         .register("/sw.js", { scope: "/", updateViaCache: "none" })
+        .then((registration) => registration.update().catch(() => undefined))
         .catch(() => {
           // Falha silenciosa quando sem suporte ou ambiente não-HTTPS
         });
