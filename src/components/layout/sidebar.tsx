@@ -75,28 +75,28 @@ const navGroups: NavGroup[] = [
     id: "content",
     title: "Fluxo de Conteúdo",
     items: [
-      { href: "/blog", label: "1. Blog & CMS", icon: FileText, moduleId: "blog" },
+      { href: "/blog", label: "Blog & CMS", icon: FileText, moduleId: "blog" },
       {
         href: "/daily-layout",
-        label: "2. Diagramação Daily",
+        label: "Diagramação Daily",
         icon: Newspaper,
         moduleId: "daily-layout",
       },
       {
         href: "/scripts",
-        label: "3. Roteiros & Cenas",
+        label: "Roteiros & Cenas",
         icon: Clapperboard,
         moduleId: "scripts",
       },
       {
         href: "/graphic-studio",
-        label: "4. Estúdio Gráfico",
+        label: "Estúdio Gráfico",
         icon: ImageIcon,
         moduleId: "graphic-studio",
       },
       { href: "/gallery", label: "Galeria de Imagens", icon: Images },
       { href: "/pages", label: "Páginas & Layout", icon: LayoutTemplate },
-      { href: "/social", label: "5. Social Hub", icon: Share2, moduleId: "social" },
+      { href: "/social", label: "Social Hub", icon: Share2, moduleId: "social" },
     ],
   },
   {
@@ -210,15 +210,13 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
 
       {/* Sidebar (Drawer no mobile, retrátil no desktop) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 shrink-0 border-r border-zinc-800 bg-zinc-950 flex flex-col justify-between transition-all duration-200 md:sticky md:top-0 md:h-screen md:translate-x-0 ${
-          collapsed ? "w-64 md:w-16 p-3 md:px-2 md:py-3" : "w-64 p-3"
-        } ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-50 shrink-0 border-r border-zinc-800 bg-zinc-950 flex flex-col justify-between transition-all duration-200 md:sticky md:top-0 md:h-screen md:translate-x-0 ${collapsed ? "w-64 md:w-16 p-3 md:px-2 md:py-3" : "w-64 p-3"
+          } ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
         <div className="space-y-2.5 overflow-y-auto overflow-x-hidden sidebar-scroll">
           <div
-            className={`flex items-center ${
-              collapsed ? "md:flex-col md:gap-1.5 justify-between" : "justify-between px-1"
-            } py-0.5`}
+            className={`flex items-center ${collapsed ? "md:flex-col md:gap-1.5 justify-between" : "justify-between px-1"
+              } py-0.5`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div
@@ -274,9 +272,8 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
 
           {/* Seletor de Projeto Ativo (oculto quando recolhido no desktop) */}
           <div
-            className={`border border-zinc-800 bg-zinc-900/70 p-2 space-y-1.5 ${
-              collapsed ? "md:hidden" : ""
-            }`}
+            className={`border border-zinc-800 bg-zinc-900/70 p-2 space-y-1.5 ${collapsed ? "md:hidden" : ""
+              }`}
           >
             <div className="flex items-center justify-between px-0.5">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
@@ -311,11 +308,10 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
             <Link
               href="/projects"
               onClick={() => setMobileOpen(false)}
-              className={`flex items-center gap-2 px-2 py-1 text-[13px] font-medium transition-colors ${
-                pathname === "/projects"
+              className={`flex items-center gap-2 px-2 py-1 text-[13px] font-medium transition-colors ${pathname === "/projects"
                   ? "border-l-2 border-indigo-400 bg-indigo-500/10 text-zinc-100"
                   : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-              }`}
+                }`}
             >
               <FolderKanban className="h-3.5 w-3.5 shrink-0" />
               Gerenciar Projetos ({projects.length})
@@ -352,11 +348,10 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
             <Link
               href="/projects"
               title={`Projetos (${activeProject?.name ?? "Selecionar"})`}
-              className={`hidden md:flex items-center justify-center p-2 transition-colors ${
-                pathname === "/projects"
+              className={`hidden md:flex items-center justify-center p-2 transition-colors ${pathname === "/projects"
                   ? "border-l-2 border-indigo-400 bg-indigo-500/10 text-zinc-100"
                   : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
-              }`}
+                }`}
             >
               <FolderKanban className="h-4 w-4 shrink-0" />
             </Link>
@@ -367,9 +362,8 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
             {visibleGroups.map((group, idx) => (
               <div
                 key={group.id}
-                className={`space-y-0.5 ${
-                  collapsed && idx > 0 ? "md:border-t md:border-zinc-800/80 md:pt-1.5" : ""
-                }`}
+                className={`space-y-0.5 ${collapsed && idx > 0 ? "md:border-t md:border-zinc-800/80 md:pt-1.5" : ""
+                  }`}
               >
                 {!collapsed && (
                   <p className="px-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
@@ -391,13 +385,11 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
                       href={item.href}
                       title={collapsed ? item.label : undefined}
                       onClick={() => setMobileOpen(false)}
-                      className={`flex items-center text-[15px] font-medium transition-colors ${
-                        collapsed ? "md:justify-center md:px-2 px-2.5 py-1.5 gap-2.5" : "gap-2.5 px-2.5 py-1.5"
-                      } ${
-                        active
+                      className={`flex items-center text-[15px] font-medium transition-colors ${collapsed ? "md:justify-center md:px-2 px-2.5 py-1.5 gap-2.5" : "gap-2.5 px-2.5 py-1.5"
+                        } ${active
                           ? "border-l-2 border-indigo-400 bg-indigo-500/10 text-zinc-100"
                           : "border-l-2 border-transparent text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
-                      }`}
+                        }`}
                     >
                       <Icon className={`h-4 w-4 shrink-0 ${active ? "text-indigo-400" : ""}`} />
                       <span className={collapsed ? "md:hidden" : ""}>{item.label}</span>
@@ -412,9 +404,8 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
         <button
           onClick={handleLogout}
           title={collapsed ? "Sair" : undefined}
-          className={`flex items-center border-t border-zinc-800/80 pt-2 text-[15px] font-medium text-zinc-400 hover:bg-zinc-900 hover:text-red-300 transition-colors cursor-pointer ${
-            collapsed ? "md:justify-center md:px-2 px-2.5 py-1.5 gap-2.5" : "gap-2.5 px-2.5 py-1.5"
-          }`}
+          className={`flex items-center border-t border-zinc-800/80 pt-2 text-[15px] font-medium text-zinc-400 hover:bg-zinc-900 hover:text-red-300 transition-colors cursor-pointer ${collapsed ? "md:justify-center md:px-2 px-2.5 py-1.5 gap-2.5" : "gap-2.5 px-2.5 py-1.5"
+            }`}
         >
           <LogOut className="h-4 w-4 shrink-0" />
           <span className={collapsed ? "md:hidden" : ""}>Sair</span>
