@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import {
   Blocks,
   Check,
+  Code2,
   CopyPlus,
   Download,
   ExternalLink,
@@ -27,11 +28,13 @@ import {
 import type { ProjectGalleryItem } from "@/lib/project-gallery";
 import {
   ARTISTIC_PRESETS,
+  DEFAULT_CUSTOM_CODE,
   DEFAULT_PAGE_STYLE,
   PAGE_FONT_OPTIONS,
   PAGE_STARTER_TEMPLATES,
   TITLE_POSITION_OPTIONS,
   sanitizeBlocks,
+  sanitizeCustomCode,
   sanitizePageStyle,
   isValidTitlePosition,
   type BackgroundPositionKey,
@@ -39,6 +42,7 @@ import {
   type ContentMaxWidthKey,
   type ManagedPageBlock,
   type ManagedPageConfig,
+  type ManagedPageCustomCode,
   type ManagedPageStyle,
   type PageFontId,
   type StarterTemplateId,
@@ -49,6 +53,7 @@ import {
 } from "@/lib/site-pages";
 import { ImageAssetPicker } from "./image-asset-picker";
 import { PageBlocksEditor } from "./page-blocks-editor";
+import { PageCustomCodeEditor } from "./page-custom-code-editor";
 import { PageLivePreview } from "./page-live-preview";
 
 interface SitePagesManagerProps {
@@ -60,7 +65,7 @@ interface SitePagesManagerProps {
   galleryItems: ProjectGalleryItem[];
 }
 
-type InspectorTab = "hero" | "typography" | "background" | "blocks";
+type InspectorTab = "hero" | "typography" | "background" | "blocks" | "code";
 
 export function SitePagesManager({
   projectId,
@@ -111,6 +116,9 @@ export function SitePagesManager({
     activePage?.style ?? { ...DEFAULT_PAGE_STYLE }
   );
   const [draftBlocks, setDraftBlocks] = useState<ManagedPageBlock[]>(activePage?.blocks ?? []);
+  const [draftCustomCode, setDraftCustomCode] = useState<ManagedPageCustomCode>(
+    activePage?.customCode ?? { ...DEFAULT_CUSTOM_CODE }
+  );
 
   const selectPage = (page: ManagedPageConfig) => {
     setSelectedPath(page.path);
@@ -126,6 +134,7 @@ export function SitePagesManager({
     setDraftPublished(page.published);
     setDraftStyle({ ...DEFAULT_PAGE_STYLE, ...(page.style ?? {}) });
     setDraftBlocks(Array.isArray(page.blocks) ? page.blocks : []);
+    setDraftCustomCode({ ...DEFAULT_CUSTOM_CODE, ...(page.customCode ?? {}) });
     setShowDuplicateForm(false);
     setFeedback(null);
   };
@@ -156,6 +165,7 @@ export function SitePagesManager({
         template: activePage.template,
         style: draftStyle,
         blocks: draftBlocks,
+        customCode: draftCustomCode,
       });
 
       if (!res.ok) {
@@ -261,6 +271,7 @@ export function SitePagesManager({
       titlePosition: draftTitlePosition,
       style: draftStyle,
       blocks: draftBlocks,
+      customCode: draftCustomCode,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -290,6 +301,7 @@ export function SitePagesManager({
       if (isValidTitlePosition(parsed.titlePosition)) setDraftTitlePosition(parsed.titlePosition);
       if (parsed.style) setDraftStyle(sanitizePageStyle(parsed.style, draftStyle));
       if (Array.isArray(parsed.blocks)) setDraftBlocks(sanitizeBlocks(parsed.blocks));
+      if (parsed.customCode) setDraftCustomCode(sanitizeCustomCode(parsed.customCode));
       setFeedback({
         type: "ok",
         text: "JSON importado no rascunho! Revise no Preview ao Vivo e clique em 'Salvar e Publicar'.",
@@ -301,11 +313,12 @@ export function SitePagesManager({
     }
   };
 
-  const tabs: Array<{ id: InspectorTab; label: string; icon: typeof Type; badge?: number }> = [
-    { id: "hero", label: "Hero & Textos", icon: Type },
-    { id: "typography", label: "Fontes & Cores", icon: Palette },
-    { id: "background", label: "Fundo & Mídia", icon: ImageIcon },
+  const tabs: Array<{ id: InspectorTab; label: string; icon: typeof Type; badge?: number | string }> = [
+    { id: "hero", label: "Hero", icon: Type },
+    { id: "typography", label: "Fontes", icon: Palette },
+    { id: "background", label: "Fundo", icon: ImageIcon },
     { id: "blocks", label: "Blocos", icon: Blocks, badge: draftBlocks.length },
+    { id: "code", label: "Código", icon: Code2, badge: draftCustomCode.enabled ? "ON" : undefined },
   ];
 
   return (
@@ -604,7 +617,7 @@ export function SitePagesManager({
               )}
 
               {/* Tabs */}
-              <div className="grid grid-cols-4 gap-1 border-b border-zinc-800 pb-2">
+              <div className="grid grid-cols-5 gap-1 border-b border-zinc-800 pb-2">
                 {tabs.map((tab) => {
                   const Icon = tab.icon;
                   const active = activeTab === tab.id;
@@ -613,7 +626,7 @@ export function SitePagesManager({
                       key={tab.id}
                       type="button"
                       onClick={() => setActiveTab(tab.id)}
-                      className={`flex items-center justify-center gap-1.5 px-2 py-2 text-[11px] font-medium border transition-colors cursor-pointer ${
+                      className={`flex items-center justify-center gap-1 px-1.5 py-2 text-[11px] font-medium border transition-colors cursor-pointer ${
                         active
                           ? "border-amber-400 bg-amber-400/15 text-amber-200"
                           : "border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700"
@@ -621,7 +634,7 @@ export function SitePagesManager({
                     >
                       <Icon className="h-3.5 w-3.5 shrink-0" />
                       <span className="truncate">{tab.label}</span>
-                      {typeof tab.badge === "number" && tab.badge > 0 && (
+                      {tab.badge !== undefined && tab.badge !== 0 && (
                         <span className="text-[9px] bg-amber-400 text-zinc-950 font-bold px-1">
                           {tab.badge}
                         </span>
@@ -1115,6 +1128,11 @@ export function SitePagesManager({
                 />
               )}
 
+              {/* TAB 5: CÓDIGO LIVRE (HTML/CSS/JS) */}
+              {activeTab === "code" && (
+                <PageCustomCodeEditor value={draftCustomCode} onChange={setDraftCustomCode} />
+              )}
+
               {/* Save Footer */}
               <div className="pt-3 border-t border-zinc-800 flex items-center justify-between gap-2">
                 <span className="text-[11px] text-zinc-500">
@@ -1146,6 +1164,7 @@ export function SitePagesManager({
                 titlePosition={draftTitlePosition}
                 style={draftStyle}
                 blocks={draftBlocks}
+                customCode={draftCustomCode}
               />
             </div>
           </div>

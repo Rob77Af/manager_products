@@ -225,6 +225,20 @@ export interface ManagedPageBlock {
   data: Record<string, unknown>;
 }
 
+export interface ManagedPageCustomCode {
+  enabled: boolean;
+  html: string;
+  css: string;
+  js: string;
+}
+
+export const DEFAULT_CUSTOM_CODE: ManagedPageCustomCode = {
+  enabled: false,
+  html: "",
+  css: "",
+  js: "",
+};
+
 export interface ManagedPageConfig {
   path: string;
   label: string;
@@ -242,6 +256,7 @@ export interface ManagedPageConfig {
   template: ManagedPageTemplate;
   style: ManagedPageStyle;
   blocks: ManagedPageBlock[];
+  customCode: ManagedPageCustomCode;
   updatedAt: string;
 }
 
@@ -650,6 +665,7 @@ export const DEFAULT_EXISTING_PAGES: ManagedPageConfig[] = [
     template: "clean-hero",
     style: { ...DEFAULT_PAGE_STYLE },
     blocks: [],
+    customCode: { ...DEFAULT_CUSTOM_CODE },
     updatedAt: "",
   },
   {
@@ -668,6 +684,7 @@ export const DEFAULT_EXISTING_PAGES: ManagedPageConfig[] = [
     template: "editorial",
     style: { ...DEFAULT_PAGE_STYLE },
     blocks: [],
+    customCode: { ...DEFAULT_CUSTOM_CODE },
     updatedAt: "",
   },
   {
@@ -686,6 +703,7 @@ export const DEFAULT_EXISTING_PAGES: ManagedPageConfig[] = [
     template: "editorial",
     style: { ...DEFAULT_PAGE_STYLE },
     blocks: [],
+    customCode: { ...DEFAULT_CUSTOM_CODE },
     updatedAt: "",
   },
   {
@@ -704,6 +722,7 @@ export const DEFAULT_EXISTING_PAGES: ManagedPageConfig[] = [
     template: "editorial",
     style: { ...DEFAULT_PAGE_STYLE },
     blocks: [],
+    customCode: { ...DEFAULT_CUSTOM_CODE },
     updatedAt: "",
   },
   {
@@ -722,6 +741,7 @@ export const DEFAULT_EXISTING_PAGES: ManagedPageConfig[] = [
     template: "editorial",
     style: { ...DEFAULT_PAGE_STYLE },
     blocks: [],
+    customCode: { ...DEFAULT_CUSTOM_CODE },
     updatedAt: "",
   },
 ];
@@ -1195,6 +1215,57 @@ export function sanitizeBlocks(raw: unknown): ManagedPageBlock[] {
   return blocks;
 }
 
+export function sanitizeCustomCode(
+  raw: unknown,
+  fallback: ManagedPageCustomCode = DEFAULT_CUSTOM_CODE
+): ManagedPageCustomCode {
+  if (!raw || typeof raw !== "object") return { ...fallback };
+  const obj = raw as Record<string, unknown>;
+  return {
+    enabled: typeof obj.enabled === "boolean" ? obj.enabled : fallback.enabled,
+    html: typeof obj.html === "string" ? obj.html.slice(0, 250_000) : fallback.html,
+    css: typeof obj.css === "string" ? obj.css.slice(0, 120_000) : fallback.css,
+    js: typeof obj.js === "string" ? obj.js.slice(0, 120_000) : fallback.js,
+  };
+}
+
+export function buildCustomCodeSrcDoc(code: ManagedPageCustomCode): string {
+  const html = code.html || "";
+  const css = code.css?.trim() || "";
+  const js = code.js?.trim() || "";
+
+  const isFullDocument = /<!doctype\s+html|<html[\s>]/i.test(html);
+  if (isFullDocument) {
+    let doc = html;
+    if (css) {
+      const styleTag = `<style>${css}</style>`;
+      doc = /<\/head>/i.test(doc) ? doc.replace(/<\/head>/i, `${styleTag}</head>`) : `${styleTag}${doc}`;
+    }
+    if (js) {
+      const scriptTag = `<script>${js}<\/script>`;
+      doc = /<\/body>/i.test(doc) ? doc.replace(/<\/body>/i, `${scriptTag}</body>`) : `${doc}${scriptTag}`;
+    }
+    return doc;
+  }
+
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: #000000; color: #ffffff; font-family: system-ui, -apple-system, sans-serif; }
+    ${css}
+  </style>
+</head>
+<body>
+  ${html}
+  ${js ? `<script>${js}<\/script>` : ""}
+</body>
+</html>`;
+}
+
 export function sanitizeManagedPageConfig(
   raw: unknown,
   fallback?: ManagedPageConfig
@@ -1224,6 +1295,7 @@ export function sanitizeManagedPageConfig(
       template: "clean-hero" as ManagedPageTemplate,
       style: { ...DEFAULT_PAGE_STYLE },
       blocks: [],
+      customCode: { ...DEFAULT_CUSTOM_CODE },
       updatedAt: "",
     };
 
@@ -1269,6 +1341,7 @@ export function sanitizeManagedPageConfig(
         : base.template,
     style: sanitizePageStyle(obj.style, base.style),
     blocks: obj.blocks !== undefined ? sanitizeBlocks(obj.blocks) : base.blocks,
+    customCode: sanitizeCustomCode(obj.customCode, base.customCode),
     updatedAt:
       typeof obj.updatedAt === "string" && obj.updatedAt.trim()
         ? obj.updatedAt

@@ -14,6 +14,7 @@ import {
   sanitizeManagedPageConfig,
   type ManagedPageBlock,
   type ManagedPageConfig,
+  type ManagedPageCustomCode,
   type ManagedPageStyle,
   type ManagedPageTemplate,
   type StarterTemplateId,
@@ -36,6 +37,7 @@ export async function saveSitePageConfigAction(input: {
   template?: ManagedPageTemplate;
   style?: Partial<ManagedPageStyle>;
   blocks?: ManagedPageBlock[];
+  customCode?: Partial<ManagedPageCustomCode>;
 }) {
   if (!isDatabaseConfigured()) {
     return { ok: false as const, error: "DATABASE_URL não configurada." };
@@ -97,6 +99,9 @@ export async function saveSitePageConfigAction(input: {
       template: input.template ?? existing?.template ?? "clean-hero",
       style: input.style ? { ...existing?.style, ...input.style } : existing?.style,
       blocks: input.blocks !== undefined ? input.blocks : existing?.blocks ?? [],
+      customCode: input.customCode
+        ? { ...existing?.customCode, ...input.customCode }
+        : existing?.customCode,
       updatedAt: now,
     },
     existing

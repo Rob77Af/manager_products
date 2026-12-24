@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, Eye, Monitor, PlayCircle, Smartphone } from "lucide-react";
 import {
+  buildCustomCodeSrcDoc,
   buildGoogleFontsUrl,
   parseVideoEmbedUrl,
   type ContentMaxWidthKey,
   type ManagedPageBlock,
+  type ManagedPageCustomCode,
   type ManagedPageStyle,
   type PageFontId,
   type TitlePosition,
@@ -26,6 +28,7 @@ interface PageLivePreviewProps {
   titlePosition: TitlePosition;
   style: ManagedPageStyle;
   blocks: ManagedPageBlock[];
+  customCode?: ManagedPageCustomCode;
 }
 
 function getPreviewPositionClasses(position: TitlePosition): string {
@@ -117,6 +120,7 @@ export function PageLivePreview({
   titlePosition,
   style,
   blocks,
+  customCode,
 }: PageLivePreviewProps) {
   const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
   const [openFaq, setOpenFaq] = useState<Record<string, boolean>>({});
@@ -217,6 +221,16 @@ export function PageLivePreview({
             </div>
           )}
 
+          {/* Custom HTML/CSS/JS Sandbox Mode OR Visual Hero + Blocks */}
+          {customCode?.enabled ? (
+            <iframe
+              title={`Preview HTML ${path}`}
+              srcDoc={buildCustomCodeSrcDoc(customCode)}
+              sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
+              className="w-full min-h-[460px] border-0 bg-black"
+            />
+          ) : (
+            <>
           {/* Hero Stage */}
           <div
             className={`relative w-full min-h-[260px] sm:min-h-[320px] bg-no-repeat flex p-6 ${getPreviewPositionClasses(
@@ -842,6 +856,9 @@ export function PageLivePreview({
                 return null;
               })}
             </div>
+          )}
+
+            </>
           )}
 
           {showFooter && (
