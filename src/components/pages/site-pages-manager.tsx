@@ -18,6 +18,7 @@ import {
   Trash2,
   Type,
   Upload,
+  Volume2,
 } from "lucide-react";
 import {
   createCustomSitePageAction,
@@ -28,7 +29,10 @@ import {
 import type { ProjectGalleryItem } from "@/lib/project-gallery";
 import {
   ARTISTIC_PRESETS,
+  BACKGROUND_ANIMATION_OPTIONS,
+  BACKGROUND_FILTER_OPTIONS,
   DEFAULT_CUSTOM_CODE,
+  DEFAULT_PAGE_AUDIO,
   DEFAULT_PAGE_STYLE,
   PAGE_ANIMATION_OPTIONS,
   PAGE_EASING_OPTIONS,
@@ -38,11 +42,15 @@ import {
   TITLE_SHADOW_OPTIONS,
   sanitizeBlocks,
   sanitizeCustomCode,
+  sanitizePageAudio,
   sanitizePageStyle,
   isValidTitlePosition,
+  type BackgroundAnimationKey,
+  type BackgroundFilterKey,
   type BackgroundPositionKey,
   type BackgroundSizeKey,
   type ContentMaxWidthKey,
+  type ManagedPageAudio,
   type ManagedPageBlock,
   type ManagedPageConfig,
   type ManagedPageCustomCode,
@@ -87,6 +95,7 @@ export function SitePagesManager({
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const importFileRef = useRef<HTMLInputElement | null>(null);
+  const audioFileRef = useRef<HTMLInputElement | null>(null);
 
   // Create custom page drawer
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -125,6 +134,9 @@ export function SitePagesManager({
   const [draftCustomCode, setDraftCustomCode] = useState<ManagedPageCustomCode>(
     activePage?.customCode ?? { ...DEFAULT_CUSTOM_CODE }
   );
+  const [draftAudio, setDraftAudio] = useState<ManagedPageAudio>(
+    activePage?.audio ?? { ...DEFAULT_PAGE_AUDIO }
+  );
 
   const selectPage = (page: ManagedPageConfig) => {
     setSelectedPath(page.path);
@@ -141,12 +153,40 @@ export function SitePagesManager({
     setDraftStyle({ ...DEFAULT_PAGE_STYLE, ...(page.style ?? {}) });
     setDraftBlocks(Array.isArray(page.blocks) ? page.blocks : []);
     setDraftCustomCode({ ...DEFAULT_CUSTOM_CODE, ...(page.customCode ?? {}) });
+    setDraftAudio({ ...DEFAULT_PAGE_AUDIO, ...(page.audio ?? {}) });
     setShowDuplicateForm(false);
     setFeedback(null);
   };
 
   const patchStyle = (patch: Partial<ManagedPageStyle>) => {
     setDraftStyle((prev) => ({ ...prev, ...patch }));
+  };
+
+  const patchAudio = (patch: Partial<ManagedPageAudio>) => {
+    setDraftAudio((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleAudioFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2_000_000) {
+      setFeedback({
+        type: "err",
+        text: "Arquivo de áudio acima de 2 MB. Para trilhas maiores, hospede o MP3 e cole a URL direta.",
+      });
+      if (audioFileRef.current) audioFileRef.current.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      patchAudio({
+        enabled: true,
+        url: String(reader.result),
+        title: draftAudio.title === "Trilha Ambiente" ? file.name.replace(/\.[^.]+$/, "") : draftAudio.title,
+      });
+    };
+    reader.readAsDataURL(file);
+    if (audioFileRef.current) audioFileRef.current.value = "";
   };
 
   const cleanBaseUrl = (projectBaseUrl ?? "").replace(/\/+$/, "");
@@ -172,6 +212,7 @@ export function SitePagesManager({
         style: draftStyle,
         blocks: draftBlocks,
         customCode: draftCustomCode,
+        audio: draftAudio,
       });
 
       if (!res.ok) {
@@ -278,6 +319,7 @@ export function SitePagesManager({
       style: draftStyle,
       blocks: draftBlocks,
       customCode: draftCustomCode,
+      audio: draftAudio,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -308,6 +350,7 @@ export function SitePagesManager({
       if (parsed.style) setDraftStyle(sanitizePageStyle(parsed.style, draftStyle));
       if (Array.isArray(parsed.blocks)) setDraftBlocks(sanitizeBlocks(parsed.blocks));
       if (parsed.customCode) setDraftCustomCode(sanitizeCustomCode(parsed.customCode));
+      if (parsed.audio) setDraftAudio(sanitizePageAudio(parsed.audio));
       setFeedback({
         type: "ok",
         text: "JSON importado no rascunho! Revise no Preview ao Vivo e clique em 'Salvar e Publicar'.",
@@ -1232,6 +1275,167 @@ export function SitePagesManager({
                       className="w-full accent-amber-400 cursor-pointer"
                     />
                   </div>
+
+                  {/* Background Visual Filter & Motion Effects */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-zinc-800 pt-3">
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                        Efeito / Filtro no Background
+                      </label>
+                      <select
+                        aria-label="Filtro no background"
+                        value={draftStyle.backgroundFilter}
+                        onChange={(e) =>
+                          patchStyle({
+                            backgroundFilter: e.target.value as BackgroundFilterKey,
+                          })
+                        }
+                        className="w-full border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100"
+                      >
+                        {BACKGROUND_FILTER_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                        Animação do Background
+                      </label>
+                      <select
+                        aria-label="Animação do background"
+                        value={draftStyle.backgroundAnimation}
+                        onChange={(e) =>
+                          patchStyle({
+                            backgroundAnimation: e.target.value as BackgroundAnimationKey,
+                          })
+                        }
+                        className="w-full border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100"
+                      >
+                        {BACKGROUND_ANIMATION_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Audio / Ambient Soundtrack for Landing Page */}
+                  <div className="border-t border-zinc-800 pt-3 space-y-3">
+                    <label className="flex items-center justify-between gap-2 cursor-pointer">
+                      <span className="text-xs font-semibold text-zinc-100 flex items-center gap-1.5">
+                        <Volume2 className="h-4 w-4 text-amber-400" />
+                        Áudio / Trilha Sonora da Página
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={draftAudio.enabled}
+                        onChange={(e) => patchAudio({ enabled: e.target.checked })}
+                        className="accent-amber-400 h-4 w-4"
+                      />
+                    </label>
+
+                    {draftAudio.enabled && (
+                      <div className="border border-zinc-800 bg-zinc-950/70 p-3 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                            URL do Áudio (.mp3 / .ogg / .wav) ou Upload (até 2MB)
+                          </label>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              ref={audioFileRef}
+                              type="file"
+                              accept="audio/mpeg,audio/mp3,audio/ogg,audio/wav,audio/webm,audio/mp4"
+                              onChange={handleAudioFileUpload}
+                              className="hidden"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => audioFileRef.current?.click()}
+                              className="inline-flex items-center gap-1 border border-zinc-700 bg-zinc-900 px-2 py-1 text-[10px] text-zinc-200 hover:border-amber-400 cursor-pointer"
+                            >
+                              <Upload className="h-3 w-3" />
+                              Upload Áudio
+                            </button>
+                          </div>
+                        </div>
+
+                        <input
+                          type="text"
+                          value={
+                            draftAudio.url.startsWith("data:audio/")
+                              ? "[Áudio enviado localmente]"
+                              : draftAudio.url
+                          }
+                          onChange={(e) => patchAudio({ url: e.target.value })}
+                          placeholder="https://.../trilha.mp3 ou /audio/pitwall.mp3"
+                          className="w-full border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-amber-400"
+                        />
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={draftAudio.title}
+                            onChange={(e) => patchAudio({ title: e.target.value })}
+                            placeholder="Nome da faixa no player"
+                            className="border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-zinc-100"
+                          />
+                          <label className="space-y-0.5 text-[10px] text-zinc-400">
+                            <span>Volume ({draftAudio.volume}%)</span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={5}
+                              value={draftAudio.volume}
+                              onChange={(e) => patchAudio({ volume: Number(e.target.value) })}
+                              className="w-full accent-amber-400"
+                            />
+                          </label>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 text-[11px] text-zinc-300">
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={draftAudio.loop}
+                              onChange={(e) => patchAudio({ loop: e.target.checked })}
+                              className="accent-amber-400"
+                            />
+                            Loop
+                          </label>
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={draftAudio.autoplay}
+                              onChange={(e) => patchAudio({ autoplay: e.target.checked })}
+                              className="accent-amber-400"
+                            />
+                            Autoplay
+                          </label>
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={draftAudio.showPlayer}
+                              onChange={(e) => patchAudio({ showPlayer: e.target.checked })}
+                              className="accent-amber-400"
+                            />
+                            Player
+                          </label>
+                        </div>
+
+                        {draftAudio.url && (
+                          <audio
+                            controls
+                            src={draftAudio.url}
+                            className="w-full h-8"
+                          />
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -1282,6 +1486,7 @@ export function SitePagesManager({
                 style={draftStyle}
                 blocks={draftBlocks}
                 customCode={draftCustomCode}
+                audio={draftAudio}
               />
             </div>
           </div>

@@ -56,7 +56,74 @@ export type PageAnimationEasing =
 export type ContentMaxWidthKey = "sm" | "md" | "lg" | "full";
 export type BackgroundPositionKey = "center" | "top" | "bottom" | "left" | "right";
 export type BackgroundSizeKey = "cover" | "contain";
+export type BackgroundFilterKey =
+  | "none"
+  | "grayscale"
+  | "cinematic"
+  | "blur-sm"
+  | "blur-md"
+  | "sepia"
+  | "vivid"
+  | "dark-moody";
+export type BackgroundAnimationKey =
+  | "none"
+  | "ken-burns"
+  | "slow-zoom-out"
+  | "pan-horizontal"
+  | "subtle-pulse"
+  | "fade-in";
 export type BlockAlignKey = "left" | "center" | "right";
+
+export const BACKGROUND_FILTER_OPTIONS: Array<{
+  value: BackgroundFilterKey;
+  label: string;
+  cssFilter: string;
+  extraScale?: boolean;
+}> = [
+  { value: "none", label: "Original (Sem filtro)", cssFilter: "none" },
+  { value: "grayscale", label: "Preto & Branco (Noir)", cssFilter: "grayscale(100%) contrast(1.15)" },
+  { value: "cinematic", label: "Cinema Alto Contraste", cssFilter: "contrast(1.22) saturate(0.82) brightness(0.92)" },
+  { value: "blur-sm", label: "Desfoque Suave", cssFilter: "blur(4px)", extraScale: true },
+  { value: "blur-md", label: "Desfoque Profundo", cssFilter: "blur(10px)", extraScale: true },
+  { value: "sepia", label: "Sépia Editorial", cssFilter: "sepia(65%) contrast(1.1)" },
+  { value: "vivid", label: "Cores Vibrantes", cssFilter: "saturate(1.45) contrast(1.08)" },
+  { value: "dark-moody", label: "Escuro Dramático", cssFilter: "brightness(0.68) contrast(1.25) saturate(0.75)" },
+];
+
+export const BACKGROUND_ANIMATION_OPTIONS: Array<{
+  value: BackgroundAnimationKey;
+  label: string;
+}> = [
+  { value: "none", label: "Estático (Sem movimento)" },
+  { value: "ken-burns", label: "Ken Burns (Zoom lento contínuo)" },
+  { value: "slow-zoom-out", label: "Zoom Out suave na entrada" },
+  { value: "pan-horizontal", label: "Panorâmica Horizontal lenta" },
+  { value: "subtle-pulse", label: "Respiração / Brilho sutil" },
+  { value: "fade-in", label: "Fade In suave" },
+];
+
+export function getBackgroundFilterCss(filter?: BackgroundFilterKey | string): string {
+  return BACKGROUND_FILTER_OPTIONS.find((f) => f.value === filter)?.cssFilter ?? "none";
+}
+
+export function buildBackgroundAnimationStyle(
+  anim?: BackgroundAnimationKey | string
+): { animation?: string } {
+  switch (anim) {
+    case "ken-burns":
+      return { animation: "mpBgKenBurns 18s ease-in-out infinite alternate" };
+    case "slow-zoom-out":
+      return { animation: "mpBgZoomOut 2.2s cubic-bezier(0.22, 1, 0.36, 1) both" };
+    case "pan-horizontal":
+      return { animation: "mpBgPanX 20s ease-in-out infinite alternate" };
+    case "subtle-pulse":
+      return { animation: "mpBgPulse 8s ease-in-out infinite alternate" };
+    case "fade-in":
+      return { animation: "mpAnimFadeIn 1.4s ease-out both" };
+    default:
+      return {};
+  }
+}
 
 export const TITLE_SHADOW_OPTIONS: Array<{ value: TitleShadowKey; label: string }> = [
   { value: "broadcast", label: "Contorno Broadcast (TS1)" },
@@ -148,6 +215,22 @@ export const PAGE_ANIMATION_KEYFRAMES_CSS = `
   from { opacity: 0; filter: blur(10px); transform: translateY(10px); }
   to { opacity: 1; filter: blur(0); transform: translateY(0); }
 }
+@keyframes mpBgKenBurns {
+  from { transform: scale(1.02); }
+  to { transform: scale(1.14); }
+}
+@keyframes mpBgZoomOut {
+  from { transform: scale(1.16); opacity: 0.7; }
+  to { transform: scale(1.03); opacity: 1; }
+}
+@keyframes mpBgPanX {
+  from { transform: scale(1.12) translateX(-3%); }
+  to { transform: scale(1.12) translateX(3%); }
+}
+@keyframes mpBgPulse {
+  from { opacity: 0.85; transform: scale(1.02); }
+  to { opacity: 1; transform: scale(1.06); }
+}
 `;
 
 export function buildAnimationStyle(input: {
@@ -233,6 +316,8 @@ export interface ManagedPageStyle {
   backgroundColor: string;
   backgroundPosition: BackgroundPositionKey;
   backgroundSize: BackgroundSizeKey;
+  backgroundFilter: BackgroundFilterKey;
+  backgroundAnimation: BackgroundAnimationKey;
   overlayColor: string;
   overlayOpacity: number; // 0..90
   contentMaxWidth: ContentMaxWidthKey;
@@ -258,6 +343,8 @@ export const DEFAULT_PAGE_STYLE: ManagedPageStyle = {
   backgroundColor: "#000000",
   backgroundPosition: "center",
   backgroundSize: "cover",
+  backgroundFilter: "none",
+  backgroundAnimation: "none",
   overlayColor: "#000000",
   overlayOpacity: 45,
   contentMaxWidth: "lg",
@@ -391,6 +478,26 @@ export const DEFAULT_CUSTOM_CODE: ManagedPageCustomCode = {
   js: "",
 };
 
+export interface ManagedPageAudio {
+  enabled: boolean;
+  url: string;
+  title: string;
+  autoplay: boolean;
+  loop: boolean;
+  volume: number; // 0..100
+  showPlayer: boolean;
+}
+
+export const DEFAULT_PAGE_AUDIO: ManagedPageAudio = {
+  enabled: false,
+  url: "",
+  title: "Trilha Ambiente",
+  autoplay: false,
+  loop: true,
+  volume: 45,
+  showPlayer: true,
+};
+
 export interface ManagedPageConfig {
   path: string;
   label: string;
@@ -409,6 +516,7 @@ export interface ManagedPageConfig {
   style: ManagedPageStyle;
   blocks: ManagedPageBlock[];
   customCode: ManagedPageCustomCode;
+  audio: ManagedPageAudio;
   updatedAt: string;
 }
 
@@ -811,6 +919,24 @@ const VALID_EASINGS = new Set<PageAnimationEasing>([
 const VALID_CONTENT_WIDTHS = new Set<ContentMaxWidthKey>(["sm", "md", "lg", "full"]);
 const VALID_BG_POSITIONS = new Set<BackgroundPositionKey>(["center", "top", "bottom", "left", "right"]);
 const VALID_BG_SIZES = new Set<BackgroundSizeKey>(["cover", "contain"]);
+const VALID_BG_FILTERS = new Set<BackgroundFilterKey>([
+  "none",
+  "grayscale",
+  "cinematic",
+  "blur-sm",
+  "blur-md",
+  "sepia",
+  "vivid",
+  "dark-moody",
+]);
+const VALID_BG_ANIMATIONS = new Set<BackgroundAnimationKey>([
+  "none",
+  "ken-burns",
+  "slow-zoom-out",
+  "pan-horizontal",
+  "subtle-pulse",
+  "fade-in",
+]);
 const VALID_BLOCK_TYPES = new Set<ManagedPageBlockType>([
   "text",
   "image",
@@ -844,6 +970,7 @@ export const DEFAULT_EXISTING_PAGES: ManagedPageConfig[] = [
     style: { ...DEFAULT_PAGE_STYLE },
     blocks: [],
     customCode: { ...DEFAULT_CUSTOM_CODE },
+    audio: { ...DEFAULT_PAGE_AUDIO },
     updatedAt: "",
   },
   {
@@ -863,6 +990,7 @@ export const DEFAULT_EXISTING_PAGES: ManagedPageConfig[] = [
     style: { ...DEFAULT_PAGE_STYLE },
     blocks: [],
     customCode: { ...DEFAULT_CUSTOM_CODE },
+    audio: { ...DEFAULT_PAGE_AUDIO },
     updatedAt: "",
   },
   {
@@ -882,6 +1010,7 @@ export const DEFAULT_EXISTING_PAGES: ManagedPageConfig[] = [
     style: { ...DEFAULT_PAGE_STYLE },
     blocks: [],
     customCode: { ...DEFAULT_CUSTOM_CODE },
+    audio: { ...DEFAULT_PAGE_AUDIO },
     updatedAt: "",
   },
   {
@@ -901,6 +1030,7 @@ export const DEFAULT_EXISTING_PAGES: ManagedPageConfig[] = [
     style: { ...DEFAULT_PAGE_STYLE },
     blocks: [],
     customCode: { ...DEFAULT_CUSTOM_CODE },
+    audio: { ...DEFAULT_PAGE_AUDIO },
     updatedAt: "",
   },
   {
@@ -920,6 +1050,7 @@ export const DEFAULT_EXISTING_PAGES: ManagedPageConfig[] = [
     style: { ...DEFAULT_PAGE_STYLE },
     blocks: [],
     customCode: { ...DEFAULT_CUSTOM_CODE },
+    audio: { ...DEFAULT_PAGE_AUDIO },
     updatedAt: "",
   },
 ];
@@ -1095,6 +1226,16 @@ export function sanitizePageStyle(
       VALID_BG_SIZES.has(obj.backgroundSize as BackgroundSizeKey)
         ? (obj.backgroundSize as BackgroundSizeKey)
         : fallback.backgroundSize,
+    backgroundFilter:
+      typeof obj.backgroundFilter === "string" &&
+      VALID_BG_FILTERS.has(obj.backgroundFilter as BackgroundFilterKey)
+        ? (obj.backgroundFilter as BackgroundFilterKey)
+        : fallback.backgroundFilter,
+    backgroundAnimation:
+      typeof obj.backgroundAnimation === "string" &&
+      VALID_BG_ANIMATIONS.has(obj.backgroundAnimation as BackgroundAnimationKey)
+        ? (obj.backgroundAnimation as BackgroundAnimationKey)
+        : fallback.backgroundAnimation,
     overlayColor: sanitizeColor(obj.overlayColor, fallback.overlayColor),
     overlayOpacity: opacityRaw,
     contentMaxWidth:
@@ -1452,6 +1593,48 @@ export function sanitizeBlocks(raw: unknown): ManagedPageBlock[] {
   return blocks;
 }
 
+export function isValidAudioUrl(value: string): boolean {
+  if (!value) return true;
+  if (value.startsWith("data:audio/")) {
+    return (
+      value.length <= 3_000_000 &&
+      /^data:audio\/(mpeg|mp3|ogg|wav|webm|mp4|x-m4a|aac);base64,[A-Za-z0-9+/=]+$/.test(value)
+    );
+  }
+  if (value.length > 2048) return false;
+  if (value.startsWith("/") && !value.startsWith("//")) return true;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+export function sanitizePageAudio(
+  raw: unknown,
+  fallback: ManagedPageAudio = DEFAULT_PAGE_AUDIO
+): ManagedPageAudio {
+  if (!raw || typeof raw !== "object") return { ...fallback };
+  const obj = raw as Record<string, unknown>;
+  const rawUrl = typeof obj.url === "string" ? obj.url.trim() : fallback.url;
+  return {
+    enabled: typeof obj.enabled === "boolean" ? obj.enabled : fallback.enabled,
+    url: rawUrl && isValidAudioUrl(rawUrl) ? rawUrl : "",
+    title:
+      typeof obj.title === "string" && obj.title.trim()
+        ? obj.title.trim().slice(0, 80)
+        : fallback.title,
+    autoplay: typeof obj.autoplay === "boolean" ? obj.autoplay : fallback.autoplay,
+    loop: typeof obj.loop === "boolean" ? obj.loop : fallback.loop,
+    volume:
+      typeof obj.volume === "number" && Number.isFinite(obj.volume)
+        ? Math.max(0, Math.min(100, Math.round(obj.volume)))
+        : fallback.volume,
+    showPlayer: typeof obj.showPlayer === "boolean" ? obj.showPlayer : fallback.showPlayer,
+  };
+}
+
 export function sanitizeCustomCode(
   raw: unknown,
   fallback: ManagedPageCustomCode = DEFAULT_CUSTOM_CODE
@@ -1533,6 +1716,7 @@ export function sanitizeManagedPageConfig(
       style: { ...DEFAULT_PAGE_STYLE },
       blocks: [],
       customCode: { ...DEFAULT_CUSTOM_CODE },
+      audio: { ...DEFAULT_PAGE_AUDIO },
       updatedAt: "",
     };
 
@@ -1579,6 +1763,7 @@ export function sanitizeManagedPageConfig(
     style: sanitizePageStyle(obj.style, base.style),
     blocks: obj.blocks !== undefined ? sanitizeBlocks(obj.blocks) : base.blocks,
     customCode: sanitizeCustomCode(obj.customCode, base.customCode),
+    audio: sanitizePageAudio(obj.audio, base.audio),
     updatedAt:
       typeof obj.updatedAt === "string" && obj.updatedAt.trim()
         ? obj.updatedAt

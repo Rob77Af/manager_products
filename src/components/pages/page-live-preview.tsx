@@ -1,15 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronDown, Eye, Monitor, Play, PlayCircle, Smartphone } from "lucide-react";
+import { ChevronDown, Eye, Monitor, Play, PlayCircle, Smartphone, Volume2 } from "lucide-react";
 import {
   PAGE_ANIMATION_KEYFRAMES_CSS,
   buildAnimationStyle,
+  buildBackgroundAnimationStyle,
   buildCustomCodeSrcDoc,
   buildGoogleFontsUrl,
+  getBackgroundFilterCss,
   getTitleTextShadowCss,
   parseVideoEmbedUrl,
   type ContentMaxWidthKey,
+  type ManagedPageAudio,
   type ManagedPageBlock,
   type ManagedPageCustomCode,
   type ManagedPageStyle,
@@ -33,6 +36,7 @@ interface PageLivePreviewProps {
   style: ManagedPageStyle;
   blocks: ManagedPageBlock[];
   customCode?: ManagedPageCustomCode;
+  audio?: ManagedPageAudio;
 }
 
 function getPreviewPositionClasses(position: TitlePosition): string {
@@ -125,6 +129,7 @@ export function PageLivePreview({
   style,
   blocks,
   customCode,
+  audio,
 }: PageLivePreviewProps) {
   const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
   const [openFaq, setOpenFaq] = useState<Record<string, boolean>>({});
@@ -250,18 +255,30 @@ export function PageLivePreview({
             <>
           {/* Hero Stage */}
           <div
-            className={`relative w-full min-h-[260px] sm:min-h-[320px] bg-no-repeat flex p-6 ${getPreviewPositionClasses(
+            className={`relative w-full min-h-[260px] sm:min-h-[320px] overflow-hidden flex p-6 ${getPreviewPositionClasses(
               titlePosition
             )}`}
             style={{
               backgroundColor: style.backgroundColor,
-              backgroundImage: backgroundImageUrl.trim()
-                ? `url("${backgroundImageUrl.trim()}")`
-                : undefined,
-              backgroundPosition: style.backgroundPosition,
-              backgroundSize: style.backgroundSize,
             }}
           >
+            {backgroundImageUrl.trim() && (
+              <div
+                key={`bg-anim-${animReplayKey}-${style.backgroundAnimation}-${style.backgroundFilter}`}
+                className="absolute inset-0 bg-no-repeat pointer-events-none"
+                style={{
+                  backgroundImage: `url("${backgroundImageUrl.trim()}")`,
+                  backgroundPosition: style.backgroundPosition,
+                  backgroundSize: style.backgroundSize,
+                  filter: getBackgroundFilterCss(style.backgroundFilter),
+                  transform:
+                    style.backgroundFilter === "blur-sm" || style.backgroundFilter === "blur-md"
+                      ? "scale(1.06)"
+                      : undefined,
+                  ...buildBackgroundAnimationStyle(style.backgroundAnimation),
+                }}
+              />
+            )}
             {style.overlayOpacity > 0 && (
               <div
                 className="absolute inset-0 pointer-events-none"
@@ -901,6 +918,18 @@ export function PageLivePreview({
           )}
 
             </>
+          )}
+
+          {audio?.enabled && audio.url && audio.showPlayer && (
+            <div className="bg-black border-t border-zinc-800 px-3 py-1.5 flex items-center justify-between text-[10px] text-zinc-300">
+              <span className="inline-flex items-center gap-1.5">
+                <Volume2 className="h-3 w-3" style={{ color: style.accentColor }} />
+                <span>{audio.title || "Trilha Ambiente"}</span>
+              </span>
+              <span className="text-[9px] uppercase tracking-wider text-zinc-500">
+                {audio.autoplay ? "Autoplay" : "Manual"} · {audio.volume}%
+              </span>
+            </div>
           )}
 
           {showFooter && (

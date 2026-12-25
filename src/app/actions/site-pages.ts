@@ -12,6 +12,7 @@ import {
   isValidTitlePosition,
   normalizeCustomPagePath,
   sanitizeManagedPageConfig,
+  type ManagedPageAudio,
   type ManagedPageBlock,
   type ManagedPageConfig,
   type ManagedPageCustomCode,
@@ -38,6 +39,7 @@ export async function saveSitePageConfigAction(input: {
   style?: Partial<ManagedPageStyle>;
   blocks?: ManagedPageBlock[];
   customCode?: Partial<ManagedPageCustomCode>;
+  audio?: Partial<ManagedPageAudio>;
 }) {
   if (!isDatabaseConfigured()) {
     return { ok: false as const, error: "DATABASE_URL não configurada." };
@@ -102,6 +104,7 @@ export async function saveSitePageConfigAction(input: {
       customCode: input.customCode
         ? { ...existing?.customCode, ...input.customCode }
         : existing?.customCode,
+      audio: input.audio ? { ...existing?.audio, ...input.audio } : existing?.audio,
       updatedAt: now,
     },
     existing
