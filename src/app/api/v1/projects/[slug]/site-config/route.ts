@@ -22,11 +22,13 @@ export async function GET(
   const { slug } = await context.params;
   const db = getDb();
 
-  const [project] = await db
+  const [bySlug] = await db
     .select()
     .from(projects)
     .where(eq(projects.slug, slug))
     .limit(1);
+
+  const project = bySlug ?? auth.context.project;
 
   if (!project) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
@@ -85,11 +87,13 @@ export async function PATCH(
   }
 
   const db = getDb();
-  const [project] = await db
+  const [bySlug] = await db
     .select()
     .from(projects)
     .where(eq(projects.slug, slug))
     .limit(1);
+
+  const project = bySlug ?? auth.context.project;
 
   if (!project) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
