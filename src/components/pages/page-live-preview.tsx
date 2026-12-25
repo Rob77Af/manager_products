@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronDown, Eye, Monitor, PlayCircle, Smartphone } from "lucide-react";
+import { ChevronDown, Eye, Monitor, Play, PlayCircle, Smartphone } from "lucide-react";
 import {
+  PAGE_ANIMATION_KEYFRAMES_CSS,
+  buildAnimationStyle,
   buildCustomCodeSrcDoc,
   buildGoogleFontsUrl,
+  getTitleTextShadowCss,
   parseVideoEmbedUrl,
   type ContentMaxWidthKey,
   type ManagedPageBlock,
@@ -12,6 +15,7 @@ import {
   type ManagedPageStyle,
   type PageFontId,
   type TitlePosition,
+  type TitleShadowKey,
   type TitleSizeKey,
   type TitleTrackingKey,
 } from "@/lib/site-pages";
@@ -124,6 +128,7 @@ export function PageLivePreview({
 }: PageLivePreviewProps) {
   const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
   const [openFaq, setOpenFaq] = useState<Record<string, boolean>>({});
+  const [animReplayKey, setAnimReplayKey] = useState(0);
   const isMobile = viewport === "mobile";
 
   const blockFonts = blocks
@@ -154,12 +159,23 @@ export function PageLivePreview({
 
   return (
     <div className="border border-zinc-800 bg-zinc-950 p-4 space-y-3">
+      <style>{PAGE_ANIMATION_KEYFRAMES_CSS}</style>
       <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
         <span className="inline-flex items-center gap-1.5 uppercase tracking-wider font-semibold text-zinc-200">
           <Eye className="h-3.5 w-3.5 text-amber-400" />
           Preview ao Vivo · <span className="text-amber-300">{path}</span>
         </span>
-        <div className="inline-flex border border-zinc-800 bg-zinc-900">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setAnimReplayKey((k) => k + 1)}
+            title="Reproduzir animações CSS no preview"
+            className="inline-flex items-center gap-1 border border-zinc-800 bg-zinc-900 px-2 py-1 text-[10px] text-zinc-300 hover:border-amber-400 hover:text-amber-300 cursor-pointer"
+          >
+            <Play className="h-3 w-3" />
+            Animar
+          </button>
+          <div className="inline-flex border border-zinc-800 bg-zinc-900">
           <button
             type="button"
             onClick={() => setViewport("desktop")}
@@ -184,6 +200,7 @@ export function PageLivePreview({
             <Smartphone className="h-3 w-3" />
             Mobile
           </button>
+        </div>
         </div>
       </div>
 
@@ -255,9 +272,16 @@ export function PageLivePreview({
             )}
 
             <div
+              key={`hero-anim-${animReplayKey}-${style.heroAnimation}-${style.heroEasing}-${style.heroDurationMs}`}
               className={`relative z-10 flex flex-col gap-2 ${alignClass} ${getContentWidthClass(
                 style.contentMaxWidth
               )}`}
+              style={buildAnimationStyle({
+                effect: style.heroAnimation,
+                easing: style.heroEasing,
+                durationMs: style.heroDurationMs,
+                delayMs: style.heroDelayMs,
+              })}
             >
               {eyebrow.trim() && (
                 <div
@@ -280,9 +304,11 @@ export function PageLivePreview({
                   color: style.titleColor,
                   WebkitTextStroke: style.titleStroke ? "1.5px #000000" : undefined,
                   paintOrder: style.titleStroke ? "stroke fill" : undefined,
-                  textShadow: style.titleStroke
-                    ? "-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 4px 16px rgba(0,0,0,0.85)"
-                    : "0 4px 20px rgba(0,0,0,0.5)",
+                  textShadow: getTitleTextShadowCss(
+                    style.titleShadow,
+                    style.titleStroke,
+                    style.accentColor
+                  ),
                 }}
               >
                 {title.trim() || "TÍTULO DA PÁGINA"}
@@ -301,9 +327,23 @@ export function PageLivePreview({
 
           {/* Custom Blocks */}
           {blocks.length > 0 && (
-            <div className="flex flex-col">
+            <div key={`blocks-anim-${animReplayKey}`} className="flex flex-col">
               {blocks.map((block) => {
                 const d = block.data || {};
+                const blockAnimStyle = buildAnimationStyle({
+                  effect: typeof d.animation === "string" ? d.animation : undefined,
+                  easing: typeof d.animationEasing === "string" ? d.animationEasing : undefined,
+                  durationMs: typeof d.animationDurationMs === "number" ? d.animationDurationMs : undefined,
+                  delayMs: typeof d.animationDelayMs === "number" ? d.animationDelayMs : undefined,
+                });
+                const blockTextShadow =
+                  typeof d.textShadow === "string" && d.textShadow !== "none"
+                    ? getTitleTextShadowCss(
+                        d.textShadow as TitleShadowKey,
+                        false,
+                        style.accentColor
+                      )
+                    : undefined;
 
                 if (block.type === "text") {
                   const align =
@@ -322,6 +362,8 @@ export function PageLivePreview({
                         fontFamily: d.fontFamily
                           ? `"${String(d.fontFamily)}", sans-serif`
                           : undefined,
+                        textShadow: blockTextShadow,
+                        ...blockAnimStyle,
                       }}
                     >
                       {Boolean(d.eyebrow) && (

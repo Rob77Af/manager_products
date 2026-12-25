@@ -16,6 +16,8 @@ export interface PendingImageNeed {
   label: string;
   prompt: string;
   searchQuery: string;
+  searchSuggestions?: string[];
+  contextSummary?: string;
 }
 
 export function StudioImageQueue({

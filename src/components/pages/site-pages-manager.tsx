@@ -30,9 +30,12 @@ import {
   ARTISTIC_PRESETS,
   DEFAULT_CUSTOM_CODE,
   DEFAULT_PAGE_STYLE,
+  PAGE_ANIMATION_OPTIONS,
+  PAGE_EASING_OPTIONS,
   PAGE_FONT_OPTIONS,
   PAGE_STARTER_TEMPLATES,
   TITLE_POSITION_OPTIONS,
+  TITLE_SHADOW_OPTIONS,
   sanitizeBlocks,
   sanitizeCustomCode,
   sanitizePageStyle,
@@ -44,9 +47,12 @@ import {
   type ManagedPageConfig,
   type ManagedPageCustomCode,
   type ManagedPageStyle,
+  type PageAnimationEasing,
+  type PageAnimationEffect,
   type PageFontId,
   type StarterTemplateId,
   type TitlePosition,
+  type TitleShadowKey,
   type TitleSizeKey,
   type TitleTrackingKey,
   type TitleWeightKey,
@@ -950,6 +956,117 @@ export function SitePagesManager({
                       />
                       Contorno
                     </label>
+                  </div>
+
+                  {/* Text-Shadow & CSS Animation for Hero */}
+                  <div className="space-y-3 border-t border-zinc-800 pt-3">
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                        Sombra do Título (Text-Shadow)
+                      </label>
+                      <select
+                        aria-label="Sombra do título"
+                        value={draftStyle.titleShadow}
+                        onChange={(e) =>
+                          patchStyle({ titleShadow: e.target.value as TitleShadowKey })
+                        }
+                        className="w-full border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-amber-400"
+                      >
+                        {TITLE_SHADOW_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                          Animação CSS (Hero)
+                        </label>
+                        <select
+                          aria-label="Animação CSS do Hero"
+                          value={draftStyle.heroAnimation}
+                          onChange={(e) =>
+                            patchStyle({
+                              heroAnimation: e.target.value as PageAnimationEffect,
+                            })
+                          }
+                          className="w-full border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100"
+                        >
+                          {PAGE_ANIMATION_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                          Curva (Easing)
+                        </label>
+                        <select
+                          aria-label="Curva de animação"
+                          value={draftStyle.heroEasing}
+                          onChange={(e) =>
+                            patchStyle({
+                              heroEasing: e.target.value as PageAnimationEasing,
+                            })
+                          }
+                          className="w-full border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100"
+                        >
+                          {PAGE_EASING_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {draftStyle.heroAnimation !== "none" && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                          <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                            Duração ({draftStyle.heroDurationMs}ms)
+                          </label>
+                          <select
+                            aria-label="Duração da animação"
+                            value={draftStyle.heroDurationMs}
+                            onChange={(e) =>
+                              patchStyle({ heroDurationMs: Number(e.target.value) })
+                            }
+                            className="w-full border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-100"
+                          >
+                            <option value={300}>Rápida (300ms)</option>
+                            <option value={500}>Ágil (500ms)</option>
+                            <option value={700}>Padrão (700ms)</option>
+                            <option value={1000}>Cinema (1000ms)</option>
+                            <option value={1400}>Dramática (1400ms)</option>
+                          </select>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                            Atraso / Delay ({draftStyle.heroDelayMs}ms)
+                          </label>
+                          <select
+                            aria-label="Atraso da animação"
+                            value={draftStyle.heroDelayMs}
+                            onChange={(e) =>
+                              patchStyle({ heroDelayMs: Number(e.target.value) })
+                            }
+                            className="w-full border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-100"
+                          >
+                            <option value={0}>Imediato (0ms)</option>
+                            <option value={150}>150ms</option>
+                            <option value={300}>300ms</option>
+                            <option value={500}>500ms</option>
+                            <option value={800}>800ms</option>
+                          </select>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Colors */}

@@ -30,10 +30,152 @@ export type PageFontId =
 export type TitleSizeKey = "sm" | "md" | "lg" | "xl" | "2xl";
 export type TitleWeightKey = "400" | "600" | "700" | "800" | "900";
 export type TitleTrackingKey = "tight" | "normal" | "wide" | "widest";
+export type TitleShadowKey =
+  | "broadcast"
+  | "soft"
+  | "deep"
+  | "hard-offset"
+  | "accent-glow"
+  | "layered"
+  | "none";
+export type PageAnimationEffect =
+  | "none"
+  | "fade-in"
+  | "slide-up"
+  | "slide-down"
+  | "slide-left"
+  | "slide-right"
+  | "zoom-in"
+  | "blur-in";
+export type PageAnimationEasing =
+  | "ease-out"
+  | "ease-in-out"
+  | "cubic-smooth"
+  | "spring"
+  | "linear";
 export type ContentMaxWidthKey = "sm" | "md" | "lg" | "full";
 export type BackgroundPositionKey = "center" | "top" | "bottom" | "left" | "right";
 export type BackgroundSizeKey = "cover" | "contain";
 export type BlockAlignKey = "left" | "center" | "right";
+
+export const TITLE_SHADOW_OPTIONS: Array<{ value: TitleShadowKey; label: string }> = [
+  { value: "broadcast", label: "Contorno Broadcast (TS1)" },
+  { value: "soft", label: "Sombra Suave Cinema" },
+  { value: "deep", label: "Elevação Profunda" },
+  { value: "hard-offset", label: "Sombra Pôster (Offset)" },
+  { value: "accent-glow", label: "Brilho na Cor de Destaque" },
+  { value: "layered", label: "Editorial 3D em Camadas" },
+  { value: "none", label: "Sem Sombra" },
+];
+
+export const PAGE_ANIMATION_OPTIONS: Array<{ value: PageAnimationEffect; label: string }> = [
+  { value: "none", label: "Sem animação" },
+  { value: "fade-in", label: "Fade In (Suave)" },
+  { value: "slide-up", label: "Slide Up + Fade" },
+  { value: "slide-down", label: "Slide Down + Fade" },
+  { value: "slide-left", label: "Slide Left + Fade" },
+  { value: "slide-right", label: "Slide Right + Fade" },
+  { value: "zoom-in", label: "Zoom In + Fade" },
+  { value: "blur-in", label: "Blur In (Desfoque → Nítido)" },
+];
+
+export const PAGE_EASING_OPTIONS: Array<{
+  value: PageAnimationEasing;
+  label: string;
+  css: string;
+}> = [
+  { value: "ease-out", label: "Ease Out (Suave)", css: "ease-out" },
+  { value: "ease-in-out", label: "Ease In-Out", css: "ease-in-out" },
+  { value: "cubic-smooth", label: "Cinema Smooth", css: "cubic-bezier(0.22, 1, 0.36, 1)" },
+  { value: "spring", label: "Spring (Elástico)", css: "cubic-bezier(0.34, 1.56, 0.64, 1)" },
+  { value: "linear", label: "Linear", css: "linear" },
+];
+
+export function getEasingCss(easing?: PageAnimationEasing | string): string {
+  return PAGE_EASING_OPTIONS.find((e) => e.value === easing)?.css ?? "ease-out";
+}
+
+export function getTitleTextShadowCss(
+  shadow: TitleShadowKey | undefined,
+  titleStroke: boolean,
+  accentColor: string
+): string {
+  const effective: TitleShadowKey = shadow ?? (titleStroke ? "broadcast" : "soft");
+  switch (effective) {
+    case "broadcast":
+      return "-3px -3px 0 #000000, 3px -3px 0 #000000, -3px 3px 0 #000000, 3px 3px 0 #000000, 0 6px 0 #000000, 0 14px 32px rgba(0, 0, 0, 0.95)";
+    case "soft":
+      return "0 8px 30px rgba(0, 0, 0, 0.65)";
+    case "deep":
+      return "0 14px 42px rgba(0, 0, 0, 0.95), 0 4px 12px rgba(0, 0, 0, 0.85)";
+    case "hard-offset":
+      return "4px 4px 0 rgba(0, 0, 0, 0.95), 0 10px 24px rgba(0, 0, 0, 0.65)";
+    case "accent-glow":
+      return `0 0 28px ${accentColor}99, 0 4px 18px rgba(0, 0, 0, 0.9)`;
+    case "layered":
+      return `2px 2px 0 #000000, 5px 5px 0 ${accentColor}AA, 0 14px 28px rgba(0, 0, 0, 0.85)`;
+    case "none":
+      return "none";
+  }
+}
+
+export const PAGE_ANIMATION_KEYFRAMES_CSS = `
+@keyframes mpAnimFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes mpAnimSlideUp {
+  from { opacity: 0; transform: translateY(28px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes mpAnimSlideDown {
+  from { opacity: 0; transform: translateY(-28px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes mpAnimSlideLeft {
+  from { opacity: 0; transform: translateX(36px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes mpAnimSlideRight {
+  from { opacity: 0; transform: translateX(-36px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes mpAnimZoomIn {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes mpAnimBlurIn {
+  from { opacity: 0; filter: blur(10px); transform: translateY(10px); }
+  to { opacity: 1; filter: blur(0); transform: translateY(0); }
+}
+`;
+
+export function buildAnimationStyle(input: {
+  effect?: PageAnimationEffect | string;
+  easing?: PageAnimationEasing | string;
+  durationMs?: number;
+  delayMs?: number;
+}): { animation?: string } {
+  const effect = input.effect;
+  if (!effect || effect === "none") return {};
+  const map: Record<Exclude<PageAnimationEffect, "none">, string> = {
+    "fade-in": "mpAnimFadeIn",
+    "slide-up": "mpAnimSlideUp",
+    "slide-down": "mpAnimSlideDown",
+    "slide-left": "mpAnimSlideLeft",
+    "slide-right": "mpAnimSlideRight",
+    "zoom-in": "mpAnimZoomIn",
+    "blur-in": "mpAnimBlurIn",
+  };
+  const keyframe = map[effect as Exclude<PageAnimationEffect, "none">];
+  if (!keyframe) return {};
+  const duration = Math.max(150, Math.min(3000, Number(input.durationMs) || 700));
+  const delay = Math.max(0, Math.min(2000, Number(input.delayMs) || 0));
+  const easing = getEasingCss(input.easing);
+  return {
+    animation: `${keyframe} ${duration}ms ${easing} ${delay}ms both`,
+  };
+}
 
 export interface PageFontOption {
   id: PageFontId;
@@ -81,6 +223,11 @@ export interface ManagedPageStyle {
   titleTracking: TitleTrackingKey;
   titleColor: string;
   titleStroke: boolean;
+  titleShadow: TitleShadowKey;
+  heroAnimation: PageAnimationEffect;
+  heroEasing: PageAnimationEasing;
+  heroDurationMs: number;
+  heroDelayMs: number;
   subtitleColor: string;
   accentColor: string;
   backgroundColor: string;
@@ -101,6 +248,11 @@ export const DEFAULT_PAGE_STYLE: ManagedPageStyle = {
   titleTracking: "normal",
   titleColor: "#FFFFFF",
   titleStroke: true,
+  titleShadow: "broadcast",
+  heroAnimation: "none",
+  heroEasing: "ease-out",
+  heroDurationMs: 700,
+  heroDelayMs: 0,
   subtitleColor: "#E4E4E7",
   accentColor: "#F5C518",
   backgroundColor: "#000000",
@@ -630,6 +782,32 @@ const VALID_TITLE_POSITIONS = new Set<TitlePosition>(
 const VALID_TITLE_SIZES = new Set<TitleSizeKey>(["sm", "md", "lg", "xl", "2xl"]);
 const VALID_TITLE_WEIGHTS = new Set<TitleWeightKey>(["400", "600", "700", "800", "900"]);
 const VALID_TITLE_TRACKINGS = new Set<TitleTrackingKey>(["tight", "normal", "wide", "widest"]);
+const VALID_TITLE_SHADOWS = new Set<TitleShadowKey>([
+  "broadcast",
+  "soft",
+  "deep",
+  "hard-offset",
+  "accent-glow",
+  "layered",
+  "none",
+]);
+const VALID_ANIMATIONS = new Set<PageAnimationEffect>([
+  "none",
+  "fade-in",
+  "slide-up",
+  "slide-down",
+  "slide-left",
+  "slide-right",
+  "zoom-in",
+  "blur-in",
+]);
+const VALID_EASINGS = new Set<PageAnimationEasing>([
+  "ease-out",
+  "ease-in-out",
+  "cubic-smooth",
+  "spring",
+  "linear",
+]);
 const VALID_CONTENT_WIDTHS = new Set<ContentMaxWidthKey>(["sm", "md", "lg", "full"]);
 const VALID_BG_POSITIONS = new Set<BackgroundPositionKey>(["center", "top", "bottom", "left", "right"]);
 const VALID_BG_SIZES = new Set<BackgroundSizeKey>(["cover", "contain"]);
@@ -881,6 +1059,29 @@ export function sanitizePageStyle(
         : fallback.titleTracking,
     titleColor: sanitizeColor(obj.titleColor, fallback.titleColor),
     titleStroke: typeof obj.titleStroke === "boolean" ? obj.titleStroke : fallback.titleStroke,
+    titleShadow:
+      typeof obj.titleShadow === "string" &&
+      VALID_TITLE_SHADOWS.has(obj.titleShadow as TitleShadowKey)
+        ? (obj.titleShadow as TitleShadowKey)
+        : fallback.titleShadow,
+    heroAnimation:
+      typeof obj.heroAnimation === "string" &&
+      VALID_ANIMATIONS.has(obj.heroAnimation as PageAnimationEffect)
+        ? (obj.heroAnimation as PageAnimationEffect)
+        : fallback.heroAnimation,
+    heroEasing:
+      typeof obj.heroEasing === "string" &&
+      VALID_EASINGS.has(obj.heroEasing as PageAnimationEasing)
+        ? (obj.heroEasing as PageAnimationEasing)
+        : fallback.heroEasing,
+    heroDurationMs:
+      typeof obj.heroDurationMs === "number" && Number.isFinite(obj.heroDurationMs)
+        ? Math.max(150, Math.min(3000, Math.round(obj.heroDurationMs)))
+        : fallback.heroDurationMs,
+    heroDelayMs:
+      typeof obj.heroDelayMs === "number" && Number.isFinite(obj.heroDelayMs)
+        ? Math.max(0, Math.min(2000, Math.round(obj.heroDelayMs)))
+        : fallback.heroDelayMs,
     subtitleColor: sanitizeColor(obj.subtitleColor, fallback.subtitleColor),
     accentColor: sanitizeColor(obj.accentColor, fallback.accentColor),
     backgroundColor: sanitizeColor(obj.backgroundColor, fallback.backgroundColor),
@@ -957,6 +1158,37 @@ function sanitizeColumns(raw: unknown, fallback: 2 | 3 | 4 = 3): 2 | 3 | 4 {
   return fallback;
 }
 
+function sanitizeBlockEffects(rawData: Record<string, unknown>): Record<string, unknown> {
+  const effects: Record<string, unknown> = {};
+  if (
+    typeof rawData.animation === "string" &&
+    VALID_ANIMATIONS.has(rawData.animation as PageAnimationEffect) &&
+    rawData.animation !== "none"
+  ) {
+    effects.animation = rawData.animation;
+  }
+  if (
+    typeof rawData.animationEasing === "string" &&
+    VALID_EASINGS.has(rawData.animationEasing as PageAnimationEasing)
+  ) {
+    effects.animationEasing = rawData.animationEasing;
+  }
+  if (typeof rawData.animationDurationMs === "number" && Number.isFinite(rawData.animationDurationMs)) {
+    effects.animationDurationMs = Math.max(150, Math.min(3000, Math.round(rawData.animationDurationMs)));
+  }
+  if (typeof rawData.animationDelayMs === "number" && Number.isFinite(rawData.animationDelayMs)) {
+    effects.animationDelayMs = Math.max(0, Math.min(2000, Math.round(rawData.animationDelayMs)));
+  }
+  if (
+    typeof rawData.textShadow === "string" &&
+    VALID_TITLE_SHADOWS.has(rawData.textShadow as TitleShadowKey) &&
+    rawData.textShadow !== "none"
+  ) {
+    effects.textShadow = rawData.textShadow;
+  }
+  return effects;
+}
+
 export function sanitizeBlocks(raw: unknown): ManagedPageBlock[] {
   if (!Array.isArray(raw)) return [];
   const blocks: ManagedPageBlock[] = [];
@@ -975,6 +1207,7 @@ export function sanitizeBlocks(raw: unknown): ManagedPageBlock[] {
 
     const rawData =
       obj.data && typeof obj.data === "object" ? (obj.data as Record<string, unknown>) : {};
+    const commonEffects = sanitizeBlockEffects(rawData);
 
     if (type === "text") {
       blocks.push({
@@ -1210,6 +1443,10 @@ export function sanitizeBlocks(raw: unknown): ManagedPageBlock[] {
         type: "component",
         data: rawData,
       });
+    }
+    const last = blocks[blocks.length - 1];
+    if (last && Object.keys(commonEffects).length > 0) {
+      last.data = { ...last.data, ...commonEffects };
     }
   }
   return blocks;

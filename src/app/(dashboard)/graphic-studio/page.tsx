@@ -4,8 +4,8 @@ import { blogPosts, curatedItems, socialPosts } from "@/db/schema";
 import { getActiveProjectContext } from "@/lib/active-project";
 import { isModuleEnabled } from "@/lib/project-modules";
 import {
-  buildEnglishImageSearchQuery,
   buildEnglishVisualPrompt,
+  extractEditorialImageContext,
 } from "@/lib/media/image-utils";
 import {
   collectProjectGalleryItems,
@@ -107,6 +107,15 @@ export default async function GraphicStudioPage({
 
       for (const post of posts.slice(0, 12)) {
         if (!post.coverImageUrl || focus === `blog-${post.id}`) {
+          const ctx = extractEditorialImageContext({
+            primaryKeyword: post.primaryKeyword ?? undefined,
+            secondaryKeywords: post.secondaryKeywords ?? undefined,
+            title: post.title,
+            deck: post.deck,
+            contentMd: post.contentMd,
+            category: post.category,
+            isLandscape: true,
+          });
           pendingItems.push({
             id: `blog-${post.id}`,
             source: "blog",
@@ -116,17 +125,17 @@ export default async function GraphicStudioPage({
             aspectRatio: "16:9",
             label: post.title,
             prompt: buildEnglishVisualPrompt({
-              primaryKeyword: post.primaryKeyword,
-              secondaryKeywords: post.secondaryKeywords,
+              primaryKeyword: post.primaryKeyword ?? undefined,
+              secondaryKeywords: post.secondaryKeywords ?? undefined,
               title: post.title,
+              deck: post.deck,
+              contentMd: post.contentMd,
+              category: post.category,
               aspectRatio: "16:9",
             }),
-            searchQuery: buildEnglishImageSearchQuery({
-              primaryKeyword: post.primaryKeyword,
-              secondaryKeywords: post.secondaryKeywords,
-              title: post.title,
-              isLandscape: true,
-            }),
+            searchQuery: ctx.searchQuery,
+            searchSuggestions: ctx.searchSuggestions,
+            contextSummary: ctx.contextSummary,
           });
         }
       }
@@ -140,6 +149,12 @@ export default async function GraphicStudioPage({
           social.scenesJson.forEach((scene, idx) => {
             const itemId = `social-${social.id}-${idx}`;
             if (!scene.imageDataUrl || focus === itemId) {
+              const ctx = extractEditorialImageContext({
+                imageSearchQuery: scene.imageSearchQuery,
+                visualPrompt: scene.visualPrompt,
+                title: `${social.title} ${scene.onScreenText || ""}`,
+                deck: scene.narration,
+              });
               pendingItems.push({
                 id: itemId,
                 source: "social",
@@ -151,14 +166,13 @@ export default async function GraphicStudioPage({
                 label: `${social.title.slice(0, 42)} · Cena ${idx + 1}`,
                 prompt: buildEnglishVisualPrompt({
                   visualPrompt: scene.visualPrompt,
-                  title: scene.onScreenText || scene.narration,
+                  title: `${social.title} ${scene.onScreenText || ""}`,
+                  deck: scene.narration,
                   aspectRatio,
                 }),
-                searchQuery: buildEnglishImageSearchQuery({
-                  imageSearchQuery: scene.imageSearchQuery,
-                  visualPrompt: scene.visualPrompt,
-                  title: scene.onScreenText || scene.narration.slice(0, 60),
-                }),
+                searchQuery: ctx.searchQuery,
+                searchSuggestions: ctx.searchSuggestions,
+                contextSummary: ctx.contextSummary,
               });
             }
           });

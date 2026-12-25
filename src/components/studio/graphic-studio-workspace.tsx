@@ -304,6 +304,13 @@ export function GraphicStudioWorkspace({
             </button>
           </div>
 
+          {selectedItem.contextSummary && (
+            <div className="text-[11px] text-amber-300/90 flex items-center gap-1.5">
+              <Sparkles className="h-3 w-3 shrink-0" />
+              <span>Contexto detectado: {selectedItem.contextSummary}</span>
+            </div>
+          )}
+
           <QuickAiLinks
             key={selectedItem.id}
             prompt={selectedItem.prompt}
@@ -375,6 +382,7 @@ export function GraphicStudioWorkspace({
 
       <WikimediaSearchPanel
         defaultQuery={selectedItem?.searchQuery || "Formula 1 car"}
+        suggestions={selectedItem?.searchSuggestions}
         aspectRatio={selectedItem?.aspectRatio || "16:9"}
         onSelectImageDataUrl={(dataUrl, label) => {
           setStageImage(dataUrl);

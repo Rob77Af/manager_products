@@ -15,12 +15,14 @@ interface WikimediaResult {
 
 interface WikimediaSearchPanelProps {
   defaultQuery: string;
+  suggestions?: string[];
   aspectRatio: OutputAspectRatio;
   onSelectImageDataUrl: (dataUrl: string, label: string) => void;
 }
 
 export function WikimediaSearchPanel({
   defaultQuery,
+  suggestions = [],
   aspectRatio,
   onSelectImageDataUrl,
 }: WikimediaSearchPanelProps) {
@@ -35,9 +37,8 @@ export function WikimediaSearchPanel({
     setQuery(defaultQuery);
   }, [defaultQuery]);
 
-  async function handleSearch(e?: React.FormEvent) {
-    e?.preventDefault();
-    const trimmed = query.trim();
+  async function runSearch(rawQuery: string) {
+    const trimmed = rawQuery.trim();
     if (!trimmed) return;
     setLoading(true);
     setError(null);
@@ -55,13 +56,18 @@ export function WikimediaSearchPanel({
       }
       setResults(json.results ?? []);
       if ((json.results ?? []).length === 0) {
-        setError("Nenhuma foto encontrada. Tente termos mais curtos em inglês (ex: 'Aston Martin F1' ou 'Silverstone circuit').");
+        setError("Nenhuma foto encontrada. Tente outro termo sugerido abaixo ou um termo mais curto em inglês.");
       }
     } catch {
       setError("Erro de rede ao consultar Wikimedia Commons.");
     } finally {
       setLoading(false);
     }
+  }
+
+  async function handleSearch(e?: React.FormEvent) {
+    e?.preventDefault();
+    await runSearch(query);
   }
 
   async function handlePickPhoto(item: WikimediaResult) {
@@ -118,6 +124,29 @@ export function WikimediaSearchPanel({
           </button>
         )}
       </form>
+
+      {suggestions.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+          <span className="text-zinc-500">Sugestões do contexto:</span>
+          {suggestions.map((sug) => (
+            <button
+              key={sug}
+              type="button"
+              onClick={() => {
+                setQuery(sug);
+                void runSearch(sug);
+              }}
+              className={`border px-2 py-0.5 transition-colors cursor-pointer ${
+                query.toLowerCase() === sug.toLowerCase()
+                  ? "border-indigo-500/60 bg-indigo-500/20 text-indigo-200"
+                  : "border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-indigo-500/50 hover:text-indigo-200"
+              }`}
+            >
+              {sug}
+            </button>
+          ))}
+        </div>
+      )}
 
       {error && <p className="text-xs text-amber-300">{error}</p>}
 

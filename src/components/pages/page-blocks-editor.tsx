@@ -24,7 +24,10 @@ import {
 } from "lucide-react";
 import type { ProjectGalleryItem } from "@/lib/project-gallery";
 import {
+  PAGE_ANIMATION_OPTIONS,
+  PAGE_EASING_OPTIONS,
   PAGE_FONT_OPTIONS,
+  TITLE_SHADOW_OPTIONS,
   type ManagedPageBlock,
   type ManagedPageBlockType,
 } from "@/lib/site-pages";
@@ -1359,6 +1362,78 @@ export function PageBlocksEditor({
                           }
                           className="h-7 w-full border border-zinc-800 bg-zinc-900 cursor-pointer"
                         />
+                      </div>
+                    )}
+
+                    {/* Efeitos CSS por Bloco (Animação + Easing + Text-Shadow) */}
+                    {block.type !== "spacer" && (
+                      <div className="border-t border-zinc-800/80 pt-2.5 grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <label className="space-y-1 text-[10px] text-zinc-400">
+                          <span>Animação CSS</span>
+                          <select
+                            value={String(d.animation ?? "none")}
+                            onChange={(e) =>
+                              updateBlockData(block.id, { animation: e.target.value })
+                            }
+                            className="w-full border border-zinc-800 bg-zinc-900 px-1.5 py-1 text-[11px] text-zinc-100"
+                          >
+                            {PAGE_ANIMATION_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="space-y-1 text-[10px] text-zinc-400">
+                          <span>Curva (Easing)</span>
+                          <select
+                            value={String(d.animationEasing ?? "ease-out")}
+                            onChange={(e) =>
+                              updateBlockData(block.id, { animationEasing: e.target.value })
+                            }
+                            className="w-full border border-zinc-800 bg-zinc-900 px-1.5 py-1 text-[11px] text-zinc-100"
+                          >
+                            {PAGE_EASING_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="space-y-1 text-[10px] text-zinc-400">
+                          <span>Duração</span>
+                          <select
+                            value={Number(d.animationDurationMs ?? 700)}
+                            onChange={(e) =>
+                              updateBlockData(block.id, {
+                                animationDurationMs: Number(e.target.value),
+                              })
+                            }
+                            className="w-full border border-zinc-800 bg-zinc-900 px-1.5 py-1 text-[11px] text-zinc-100"
+                          >
+                            <option value={300}>300ms</option>
+                            <option value={500}>500ms</option>
+                            <option value={700}>700ms</option>
+                            <option value={1000}>1000ms</option>
+                            <option value={1400}>1400ms</option>
+                          </select>
+                        </label>
+                        <label className="space-y-1 text-[10px] text-zinc-400">
+                          <span>Text-Shadow</span>
+                          <select
+                            value={String(d.textShadow ?? "none")}
+                            onChange={(e) =>
+                              updateBlockData(block.id, { textShadow: e.target.value })
+                            }
+                            className="w-full border border-zinc-800 bg-zinc-900 px-1.5 py-1 text-[11px] text-zinc-100"
+                          >
+                            {TITLE_SHADOW_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
                       </div>
                     )}
                   </div>
