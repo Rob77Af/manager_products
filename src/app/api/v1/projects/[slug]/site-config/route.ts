@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { projects } from "@/db/schema";
 import { authenticateApiRequest } from "@/lib/api-auth";
 import { getDailyLayoutConfig } from "@/lib/daily-layout";
+import { getProjectMarketingState } from "@/lib/marketing";
 import { getProjectHomeBackgroundUrl } from "@/lib/project-gallery";
 import {
   getProjectSitePages,
@@ -39,6 +40,7 @@ export async function GET(
     home_background_image_url: getProjectHomeBackgroundUrl(project.metadata),
     daily_layout: getDailyLayoutConfig(project.metadata),
     site_pages: getProjectSitePages(project.metadata),
+    tracking: getProjectMarketingState(project.metadata).tracking,
     updated_at: project.updatedAt.toISOString(),
   });
 }

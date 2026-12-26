@@ -25,6 +25,7 @@ import {
   Clapperboard,
   Bot,
   LayoutTemplate,
+  Megaphone,
 } from "lucide-react";
 import { setActiveProjectAction } from "@/app/actions/project-context";
 import { BRAND_CONFIG } from "@/lib/brand-config";
@@ -95,6 +96,7 @@ const projectNavGroups: NavGroup[] = [
       },
       { href: "/gallery", label: "Galeria de Imagens", icon: Images },
       { href: "/pages", label: "Páginas & Layout", icon: LayoutTemplate },
+      { href: "/marketing", label: "Marketing & Ads", icon: Megaphone },
       { href: "/social", label: "Social Hub", icon: Share2, moduleId: "social" },
     ],
   },

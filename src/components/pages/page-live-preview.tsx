@@ -12,6 +12,7 @@ import {
   getTitleTextShadowCss,
   parseVideoEmbedUrl,
   type ContentMaxWidthKey,
+  type ManagedHeroAction,
   type ManagedPageAudio,
   type ManagedPageBlock,
   type ManagedPageCustomCode,
@@ -28,6 +29,7 @@ interface PageLivePreviewProps {
   eyebrow: string;
   title: string;
   subtitle: string;
+  heroActions?: ManagedHeroAction[];
   backgroundImageUrl: string;
   showNavbar: boolean;
   showAuthBar: boolean;
@@ -37,6 +39,7 @@ interface PageLivePreviewProps {
   blocks: ManagedPageBlock[];
   customCode?: ManagedPageCustomCode;
   audio?: ManagedPageAudio;
+  onSelectSection?: (target: { type: "hero" } | { type: "block"; blockId: string }) => void;
 }
 
 function getPreviewPositionClasses(position: TitlePosition): string {
@@ -121,6 +124,7 @@ export function PageLivePreview({
   eyebrow,
   title,
   subtitle,
+  heroActions = [],
   backgroundImageUrl,
   showNavbar,
   showAuthBar,
@@ -130,6 +134,7 @@ export function PageLivePreview({
   blocks,
   customCode,
   audio,
+  onSelectSection,
 }: PageLivePreviewProps) {
   const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
   const [openFaq, setOpenFaq] = useState<Record<string, boolean>>({});
@@ -253,9 +258,11 @@ export function PageLivePreview({
             />
           ) : (
             <>
-          {/* Hero Stage */}
+          {/* Hero Stage (Click-to-Edit) */}
           <div
-            className={`relative w-full min-h-[260px] sm:min-h-[320px] overflow-hidden flex p-6 ${getPreviewPositionClasses(
+            onClick={() => onSelectSection?.({ type: "hero" })}
+            title="Clique para editar o Hero"
+            className={`group relative w-full min-h-[260px] sm:min-h-[320px] overflow-hidden flex p-6 cursor-pointer hover:ring-1 hover:ring-inset hover:ring-amber-400/70 ${getPreviewPositionClasses(
               titlePosition
             )}`}
             style={{
@@ -338,6 +345,43 @@ export function PageLivePreview({
                 >
                   {subtitle.trim()}
                 </p>
+              )}
+
+              {heroActions.length > 0 && (
+                <div
+                  className={`flex flex-wrap items-center gap-2 pt-2 ${
+                    titlePosition.endsWith("left")
+                      ? "justify-start"
+                      : titlePosition.endsWith("right")
+                        ? "justify-end"
+                        : "justify-center"
+                  }`}
+                >
+                  {heroActions.map((act) => (
+                    <span
+                      key={act.id}
+                      className="inline-flex items-center px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em]"
+                      style={
+                        act.style === "primary"
+                          ? { backgroundColor: style.accentColor, color: "#000000" }
+                          : act.style === "outline"
+                            ? {
+                                border: `1px solid ${style.accentColor}`,
+                                color: "#FFFFFF",
+                                backgroundColor: "rgba(0,0,0,0.45)",
+                              }
+                            : {
+                                color: "#FFFFFF",
+                                borderBottom: `1px solid ${style.accentColor}`,
+                                paddingLeft: "4px",
+                                paddingRight: "4px",
+                              }
+                      }
+                    >
+                      {act.label}
+                    </span>
+                  ))}
+                </div>
               )}
             </div>
           </div>
@@ -534,6 +578,122 @@ export function PageLivePreview({
                         )}
                       </div>
                     </section>
+                  );
+                }
+
+                if (block.type === "bento") {
+                  const items = Array.isArray(d.items)
+                    ? (d.items as Array<Record<string, unknown>>)
+                    : [];
+                  return (
+                    <section
+                      key={block.id}
+                      onClick={() => onSelectSection?.({ type: "block", blockId: block.id })}
+                      className="px-6 py-6 space-y-3 cursor-pointer hover:ring-1 hover:ring-inset hover:ring-amber-400/70"
+                      style={{
+                        backgroundColor: String(d.backgroundColor || "#000000"),
+                        textShadow: blockTextShadow,
+                        ...blockAnimStyle,
+                      }}
+                    >
+                      {(Boolean(d.eyebrow) || Boolean(d.heading)) && (
+                        <div>
+                          {Boolean(d.eyebrow) && (
+                            <div
+                              className="text-[9px] font-bold uppercase tracking-[0.2em]"
+                              style={{ color: style.accentColor }}
+                            >
+                              {String(d.eyebrow)}
+                            </div>
+                          )}
+                          {Boolean(d.heading) && (
+                            <h2
+                              className="text-base font-bold text-white"
+                              style={{ fontFamily: `"${style.headingFont}", sans-serif` }}
+                            >
+                              {String(d.heading)}
+                            </h2>
+                          )}
+                        </div>
+                      )}
+                      <div className={`grid ${isMobile ? "grid-cols-1" : "grid-cols-3"} gap-2.5`}>
+                        {items.map((it, idx) => (
+                          <div
+                            key={String(it.id ?? idx)}
+                            className={`border border-zinc-800 p-3 flex flex-col justify-between gap-2 ${
+                              !isMobile && it.span === "wide" ? "col-span-2" : "col-span-1"
+                            }`}
+                            style={{ backgroundColor: String(d.cardBgColor || "#0C0C0E") }}
+                          >
+                            {Boolean(it.imageUrl) && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={String(it.imageUrl)}
+                                alt={String(it.title || "")}
+                                className="w-full h-24 object-cover"
+                              />
+                            )}
+                            <div className="space-y-1">
+                              {Boolean(it.eyebrow) && (
+                                <div
+                                  className="text-[8px] font-bold uppercase tracking-wider"
+                                  style={{ color: style.accentColor }}
+                                >
+                                  {String(it.eyebrow)}
+                                </div>
+                              )}
+                              <div
+                                className="text-xs font-bold text-white"
+                                style={{ fontFamily: `"${style.headingFont}", sans-serif` }}
+                              >
+                                {String(it.title || "Bento Card")}
+                              </div>
+                              {Boolean(it.description) && (
+                                <p className="text-[10px] text-zinc-400">
+                                  {String(it.description)}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  );
+                }
+
+                if (block.type === "marquee") {
+                  const items = Array.isArray(d.items) && d.items.length > 0
+                    ? (d.items as string[])
+                    : ["THE STRATEGIST ONE", "PITWALL NOIR"];
+                  const duration =
+                    d.speed === "fast" ? "12s" : d.speed === "slow" ? "36s" : "22s";
+                  const doubled = [...items, ...items];
+                  return (
+                    <div
+                      key={block.id}
+                      onClick={() => onSelectSection?.({ type: "block", blockId: block.id })}
+                      className="overflow-hidden border-y border-zinc-800 py-3 cursor-pointer hover:ring-1 hover:ring-inset hover:ring-amber-400/70"
+                      style={{
+                        backgroundColor: String(d.backgroundColor || "#0A0A0A"),
+                        color: String(d.textColor || "#FFFFFF"),
+                      }}
+                    >
+                      <div
+                        className="flex w-max gap-6 whitespace-nowrap text-xs font-bold tracking-[0.2em]"
+                        style={{
+                          animation: `mpMarquee ${duration} linear infinite`,
+                          textTransform: d.uppercase === false ? "none" : "uppercase",
+                          fontFamily: `"${style.headingFont}", sans-serif`,
+                        }}
+                      >
+                        {doubled.map((item, idx) => (
+                          <span key={idx} className="inline-flex items-center gap-6">
+                            <span>{item}</span>
+                            <span style={{ color: style.accentColor }}>·</span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
                   );
                 }
 

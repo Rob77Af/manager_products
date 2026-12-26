@@ -12,6 +12,7 @@ import {
   isValidTitlePosition,
   normalizeCustomPagePath,
   sanitizeManagedPageConfig,
+  type ManagedHeroAction,
   type ManagedPageAudio,
   type ManagedPageBlock,
   type ManagedPageConfig,
@@ -29,6 +30,7 @@ export async function saveSitePageConfigAction(input: {
   eyebrow?: string;
   title: string;
   subtitle?: string;
+  heroActions?: ManagedHeroAction[];
   backgroundImageUrl: string | null;
   showNavbar: boolean;
   showAuthBar?: boolean;
@@ -83,6 +85,8 @@ export async function saveSitePageConfigAction(input: {
       eyebrow: input.eyebrow !== undefined ? input.eyebrow : existing?.eyebrow ?? "",
       title: input.title,
       subtitle: input.subtitle !== undefined ? input.subtitle : existing?.subtitle ?? "",
+      heroActions:
+        input.heroActions !== undefined ? input.heroActions : existing?.heroActions ?? [],
       backgroundImageUrl: cleanBg || null,
       showNavbar: input.showNavbar,
       showAuthBar:

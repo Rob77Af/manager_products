@@ -231,6 +231,10 @@ export const PAGE_ANIMATION_KEYFRAMES_CSS = `
   from { opacity: 0.85; transform: scale(1.02); }
   to { opacity: 1; transform: scale(1.06); }
 }
+@keyframes mpMarquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
 `;
 
 export function buildAnimationStyle(input: {
@@ -450,6 +454,8 @@ export type ManagedPageBlockType =
   | "cta"
   | "split"
   | "cards"
+  | "bento"
+  | "marquee"
   | "gallery"
   | "video"
   | "banner"
@@ -457,6 +463,16 @@ export type ManagedPageBlockType =
   | "stats"
   | "spacer"
   | "component";
+
+export type HeroActionStyle = "primary" | "outline" | "link";
+
+export interface ManagedHeroAction {
+  id: string;
+  label: string;
+  href: string;
+  style: HeroActionStyle;
+  openInNewTab?: boolean;
+}
 
 export interface ManagedPageBlock {
   id: string;
@@ -505,6 +521,7 @@ export interface ManagedPageConfig {
   eyebrow: string;
   title: string;
   subtitle: string;
+  heroActions: ManagedHeroAction[];
   backgroundImageUrl: string | null;
   showNavbar: boolean;
   /** Applicable mainly to "/" secondary login bar */
@@ -943,6 +960,8 @@ const VALID_BLOCK_TYPES = new Set<ManagedPageBlockType>([
   "cta",
   "split",
   "cards",
+  "bento",
+  "marquee",
   "gallery",
   "video",
   "banner",
@@ -960,6 +979,7 @@ export const DEFAULT_EXISTING_PAGES: ManagedPageConfig[] = [
     eyebrow: "",
     title: "THE STRATEGIST ONE",
     subtitle: "",
+    heroActions: [],
     backgroundImageUrl: null,
     showNavbar: true,
     showAuthBar: true,
@@ -980,6 +1000,7 @@ export const DEFAULT_EXISTING_PAGES: ManagedPageConfig[] = [
     eyebrow: "",
     title: "PADDOCK NEWS",
     subtitle: "",
+    heroActions: [],
     backgroundImageUrl: null,
     showNavbar: true,
     showAuthBar: true,
@@ -1000,6 +1021,7 @@ export const DEFAULT_EXISTING_PAGES: ManagedPageConfig[] = [
     eyebrow: "",
     title: "UNIVERSO TS1",
     subtitle: "",
+    heroActions: [],
     backgroundImageUrl: null,
     showNavbar: true,
     showAuthBar: false,
@@ -1020,6 +1042,7 @@ export const DEFAULT_EXISTING_PAGES: ManagedPageConfig[] = [
     eyebrow: "",
     title: "REGULAMENTO OFICIAL",
     subtitle: "",
+    heroActions: [],
     backgroundImageUrl: null,
     showNavbar: true,
     showAuthBar: false,
@@ -1040,6 +1063,7 @@ export const DEFAULT_EXISTING_PAGES: ManagedPageConfig[] = [
     eyebrow: "",
     title: "PARCEIROS",
     subtitle: "",
+    heroActions: [],
     backgroundImageUrl: null,
     showNavbar: true,
     showAuthBar: false,
@@ -1456,6 +1480,57 @@ export function sanitizeBlocks(raw: unknown): ManagedPageBlock[] {
           items,
         },
       });
+    } else if (type === "bento") {
+      const rawItems = Array.isArray(rawData.items) ? rawData.items : [];
+      const items = rawItems
+        .slice(0, 8)
+        .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === "object"))
+        .map((it, idx) => {
+          const img = typeof it.imageUrl === "string" ? it.imageUrl.trim() : "";
+          return {
+            id: typeof it.id === "string" && it.id.trim() ? it.id.trim().slice(0, 48) : `bento_${idx + 1}`,
+            span: it.span === "wide" ? "wide" : "normal",
+            imageUrl: img && isValidPageBackgroundUrl(img) ? img : "",
+            eyebrow: typeof it.eyebrow === "string" ? it.eyebrow.trim().slice(0, 80) : "",
+            title: typeof it.title === "string" ? it.title.trim().slice(0, 120) : "",
+            description: typeof it.description === "string" ? it.description.slice(0, 500) : "",
+            ctaLabel: typeof it.ctaLabel === "string" ? it.ctaLabel.trim().slice(0, 50) : "",
+            ctaHref: sanitizeHref(it.ctaHref),
+          };
+        });
+      blocks.push({
+        id,
+        type: "bento",
+        data: {
+          eyebrow: typeof rawData.eyebrow === "string" ? rawData.eyebrow.trim().slice(0, 100) : "",
+          heading: typeof rawData.heading === "string" ? rawData.heading.trim().slice(0, 180) : "",
+          backgroundColor: sanitizeColor(rawData.backgroundColor, "#000000"),
+          cardBgColor: sanitizeColor(rawData.cardBgColor, "#0C0C0E"),
+          items,
+        },
+      });
+    } else if (type === "marquee") {
+      const rawItems = Array.isArray(rawData.items)
+        ? rawData.items.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+        : typeof rawData.text === "string"
+          ? rawData.text
+              .split("|")
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [];
+      const speed =
+        rawData.speed === "slow" || rawData.speed === "fast" ? rawData.speed : "normal";
+      blocks.push({
+        id,
+        type: "marquee",
+        data: {
+          items: rawItems.slice(0, 20).map((s) => s.trim().slice(0, 80)),
+          speed,
+          backgroundColor: sanitizeColor(rawData.backgroundColor, "#0A0A0A"),
+          textColor: sanitizeColor(rawData.textColor, "#FFFFFF"),
+          uppercase: typeof rawData.uppercase === "boolean" ? rawData.uppercase : true,
+        },
+      });
     } else if (type === "gallery") {
       const rawItems = Array.isArray(rawData.items) ? rawData.items : [];
       const aspect =
@@ -1686,6 +1761,33 @@ export function buildCustomCodeSrcDoc(code: ManagedPageCustomCode): string {
 </html>`;
 }
 
+export function sanitizeHeroActions(raw: unknown): ManagedHeroAction[] {
+  if (!Array.isArray(raw)) return [];
+  const actions: ManagedHeroAction[] = [];
+  for (const item of raw.slice(0, 6)) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const label = typeof obj.label === "string" ? obj.label.trim().slice(0, 60) : "";
+    if (!label) continue;
+    const href = sanitizeHref(obj.href) || "/";
+    const style: HeroActionStyle =
+      obj.style === "primary" || obj.style === "outline" || obj.style === "link"
+        ? obj.style
+        : "outline";
+    actions.push({
+      id:
+        typeof obj.id === "string" && obj.id.trim()
+          ? obj.id.trim().slice(0, 48)
+          : `ha_${actions.length + 1}`,
+      label,
+      href,
+      style,
+      openInNewTab: Boolean(obj.openInNewTab),
+    });
+  }
+  return actions;
+}
+
 export function sanitizeManagedPageConfig(
   raw: unknown,
   fallback?: ManagedPageConfig
@@ -1706,6 +1808,7 @@ export function sanitizeManagedPageConfig(
       eyebrow: "",
       title: "",
       subtitle: "",
+      heroActions: [],
       backgroundImageUrl: null,
       showNavbar: true,
       showAuthBar: true,
@@ -1748,6 +1851,10 @@ export function sanitizeManagedPageConfig(
       typeof obj.subtitle === "string"
         ? obj.subtitle.trim().slice(0, 420)
         : base.subtitle,
+    heroActions:
+      obj.heroActions !== undefined
+        ? sanitizeHeroActions(obj.heroActions)
+        : base.heroActions ?? [],
     backgroundImageUrl,
     showNavbar: typeof obj.showNavbar === "boolean" ? obj.showNavbar : base.showNavbar,
     showAuthBar: typeof obj.showAuthBar === "boolean" ? obj.showAuthBar : base.showAuthBar,

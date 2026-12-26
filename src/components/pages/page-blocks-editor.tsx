@@ -17,7 +17,9 @@ import {
   Megaphone,
   Minus,
   MousePointerClick,
+  MoveHorizontal,
   Plus,
+  Sparkles,
   Trash2,
   Type,
   Video,
@@ -38,6 +40,7 @@ interface PageBlocksEditorProps {
   onChange: (nextBlocks: ManagedPageBlock[]) => void;
   galleryItems: ProjectGalleryItem[];
   accentColor: string;
+  focusedBlockId?: string | null;
 }
 
 type CreatableBlockType = Exclude<ManagedPageBlockType, "component">;
@@ -50,6 +53,8 @@ const BLOCK_CATALOG: Array<{
   { type: "text", label: "Texto", icon: Type },
   { type: "image", label: "Imagem", icon: ImageIcon },
   { type: "split", label: "Split", icon: Columns2 },
+  { type: "bento", label: "Bento Grid", icon: Sparkles },
+  { type: "marquee", label: "Marquee", icon: MoveHorizontal },
   { type: "cards", label: "Cards", icon: LayoutGrid },
   { type: "gallery", label: "Galeria", icon: Images },
   { type: "banner", label: "Banner", icon: Megaphone },
@@ -120,6 +125,51 @@ function createDefaultBlock(type: CreatableBlockType, accentColor: string): Mana
           ctaLabel: "SAIBA MAIS",
           ctaHref: "/lore",
           backgroundColor: "#0A0A0A",
+        },
+      };
+    case "bento":
+      return {
+        id,
+        type: "bento",
+        data: {
+          eyebrow: "DESTAQUES 2027",
+          heading: "Grade Bento Assimétrica",
+          backgroundColor: "#000000",
+          cardBgColor: "#0C0C0E",
+          items: [
+            {
+              id: uid("bento"),
+              span: "wide",
+              imageUrl: "",
+              eyebrow: "DESTAQUE PRINCIPAL",
+              title: "Card Amplo (2 Colunas)",
+              description: "Layout assimétrico moderno para destacar o principal recurso da página.",
+              ctaLabel: "EXPLORAR",
+              ctaHref: "/lore",
+            },
+            {
+              id: uid("bento"),
+              span: "normal",
+              imageUrl: "",
+              eyebrow: "CARD 02",
+              title: "Bloco Compacto",
+              description: "Informação rápida de alto impacto.",
+              ctaLabel: "",
+              ctaHref: "",
+            },
+          ],
+        },
+      };
+    case "marquee":
+      return {
+        id,
+        type: "marquee",
+        data: {
+          items: ["THE STRATEGIST ONE", "TEMPORADA 2026", "PITWALL NOIR", "24 GRANDES PRÊMIOS"],
+          speed: "normal",
+          backgroundColor: "#0A0A0A",
+          textColor: "#FFFFFF",
+          uppercase: true,
         },
       };
     case "cards":
@@ -264,6 +314,10 @@ function getBlockTitle(type: ManagedPageBlockType): string {
       return "Split (Imagem + Texto)";
     case "cards":
       return "Grade de Cards";
+    case "bento":
+      return "Bento Grid (2027)";
+    case "marquee":
+      return "Marquee / Faixa Rolante";
     case "gallery":
       return "Galeria de Imagens";
     case "video":
@@ -295,6 +349,7 @@ export function PageBlocksEditor({
   onChange,
   galleryItems,
   accentColor,
+  focusedBlockId,
 }: PageBlocksEditorProps) {
   const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -376,7 +431,9 @@ export function PageBlocksEditor({
         <div className="space-y-2.5">
           {blocks.map((block, index) => {
             const d = block.data || {};
-            const isCollapsed = Boolean(collapsedIds[block.id]);
+            const isCollapsed =
+              focusedBlockId === block.id ? false : Boolean(collapsedIds[block.id]);
+            const isFocused = focusedBlockId === block.id;
             const summary = getBlockSummary(block);
             const isDropTarget = dropIndex === index && dragIndex !== null && dragIndex !== index;
 
@@ -405,7 +462,7 @@ export function PageBlocksEditor({
                   setDropIndex(null);
                 }}
                 className={`border bg-zinc-950/80 transition-colors ${
-                  isDropTarget
+                  isDropTarget || isFocused
                     ? "border-amber-400 ring-1 ring-amber-400"
                     : "border-zinc-800"
                 }`}
@@ -746,6 +803,241 @@ export function PageBlocksEditor({
                         </div>
                       </>
                     )}
+
+                    {block.type === "bento" && (() => {
+                      const items = Array.isArray(d.items)
+                        ? (d.items as Array<Record<string, unknown>>)
+                        : [];
+                      const updateItem = (idx: number, patch: Record<string, unknown>) => {
+                        const next = items.map((it, i) => (i === idx ? { ...it, ...patch } : it));
+                        updateBlockData(block.id, { items: next });
+                      };
+                      return (
+                        <div className="space-y-3">
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              type="text"
+                              value={String(d.eyebrow ?? "")}
+                              onChange={(e) =>
+                                updateBlockData(block.id, { eyebrow: e.target.value })
+                              }
+                              placeholder="Eyebrow da seção"
+                              className="border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-100"
+                            />
+                            <input
+                              type="text"
+                              value={String(d.heading ?? "")}
+                              onChange={(e) =>
+                                updateBlockData(block.id, { heading: e.target.value })
+                              }
+                              placeholder="Título Bento"
+                              className="border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-100"
+                            />
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <label className="flex items-center gap-1.5 text-[10px] text-zinc-400">
+                              <span>Fundo</span>
+                              <input
+                                type="color"
+                                value={String(d.backgroundColor ?? "#000000")}
+                                onChange={(e) =>
+                                  updateBlockData(block.id, { backgroundColor: e.target.value })
+                                }
+                                className="h-7 flex-1 border border-zinc-800 bg-zinc-900 cursor-pointer"
+                              />
+                            </label>
+                            <label className="flex items-center gap-1.5 text-[10px] text-zinc-400">
+                              <span>Card</span>
+                              <input
+                                type="color"
+                                value={String(d.cardBgColor ?? "#0C0C0E")}
+                                onChange={(e) =>
+                                  updateBlockData(block.id, { cardBgColor: e.target.value })
+                                }
+                                className="h-7 flex-1 border border-zinc-800 bg-zinc-900 cursor-pointer"
+                              />
+                            </label>
+                          </div>
+                          <div className="space-y-2 border-t border-zinc-800 pt-2">
+                            {items.map((it, idx) => (
+                              <div
+                                key={String(it.id ?? idx)}
+                                className="border border-zinc-800 bg-zinc-900/50 p-2.5 space-y-2"
+                              >
+                                <div className="flex items-center justify-between text-[10px] text-zinc-400">
+                                  <span className="font-semibold text-amber-300">
+                                    Bento #{idx + 1}
+                                  </span>
+                                  <div className="flex items-center gap-2">
+                                    <select
+                                      aria-label="Largura do card Bento"
+                                      value={String(it.span ?? "normal")}
+                                      onChange={(e) =>
+                                        updateItem(idx, { span: e.target.value })
+                                      }
+                                      className="border border-zinc-800 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-200"
+                                    >
+                                      <option value="normal">1 Coluna</option>
+                                      <option value="wide">2 Colunas (Amplo)</option>
+                                    </select>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updateBlockData(block.id, {
+                                          items: items.filter((_, i) => i !== idx),
+                                        })
+                                      }
+                                      className="hover:text-red-400 cursor-pointer"
+                                    >
+                                      Remover
+                                    </button>
+                                  </div>
+                                </div>
+                                <ImageAssetPicker
+                                  label="Imagem (Opcional)"
+                                  value={String(it.imageUrl ?? "")}
+                                  onChange={(url) => updateItem(idx, { imageUrl: url })}
+                                  galleryItems={galleryItems}
+                                />
+                                <div className="grid grid-cols-2 gap-2">
+                                  <input
+                                    type="text"
+                                    value={String(it.eyebrow ?? "")}
+                                    onChange={(e) => updateItem(idx, { eyebrow: e.target.value })}
+                                    placeholder="Selo"
+                                    className="border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-100"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={String(it.title ?? "")}
+                                    onChange={(e) => updateItem(idx, { title: e.target.value })}
+                                    placeholder="Título"
+                                    className="border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-100"
+                                  />
+                                </div>
+                                <textarea
+                                  rows={2}
+                                  value={String(it.description ?? "")}
+                                  onChange={(e) =>
+                                    updateItem(idx, { description: e.target.value })
+                                  }
+                                  placeholder="Descrição..."
+                                  className="w-full border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-100"
+                                />
+                                <div className="grid grid-cols-2 gap-2">
+                                  <input
+                                    type="text"
+                                    value={String(it.ctaLabel ?? "")}
+                                    onChange={(e) => updateItem(idx, { ctaLabel: e.target.value })}
+                                    placeholder="Botão (opcional)"
+                                    className="border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-100"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={String(it.ctaHref ?? "")}
+                                    onChange={(e) => updateItem(idx, { ctaHref: e.target.value })}
+                                    placeholder="Link (/...)"
+                                    className="border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-100"
+                                  />
+                                </div>
+                              </div>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateBlockData(block.id, {
+                                  items: [
+                                    ...items,
+                                    {
+                                      id: uid("bento"),
+                                      span: "normal",
+                                      imageUrl: "",
+                                      eyebrow: "",
+                                      title: `Item ${items.length + 1}`,
+                                      description: "",
+                                      ctaLabel: "",
+                                      ctaHref: "",
+                                    },
+                                  ],
+                                })
+                              }
+                              className="inline-flex items-center gap-1 border border-dashed border-zinc-700 px-2.5 py-1.5 text-[11px] text-amber-300 hover:border-amber-400 cursor-pointer"
+                            >
+                              <Plus className="h-3 w-3" />
+                              Adicionar Card Bento
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {block.type === "marquee" && (() => {
+                      const items = Array.isArray(d.items) ? (d.items as string[]) : [];
+                      return (
+                        <div className="space-y-2.5">
+                          <div className="space-y-1">
+                            <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                              Itens da Faixa Rolante (separe com | )
+                            </label>
+                            <input
+                              type="text"
+                              value={items.join(" | ")}
+                              onChange={(e) =>
+                                updateBlockData(block.id, {
+                                  items: e.target.value
+                                    .split("|")
+                                    .map((s) => s.trim())
+                                    .filter(Boolean),
+                                })
+                              }
+                              placeholder="THE STRATEGIST ONE | TEMPORADA 2026 | PITWALL NOIR"
+                              className="w-full border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-100"
+                            />
+                          </div>
+                          <div className="grid grid-cols-4 gap-2 items-center">
+                            <select
+                              aria-label="Velocidade do Marquee"
+                              value={String(d.speed ?? "normal")}
+                              onChange={(e) => updateBlockData(block.id, { speed: e.target.value })}
+                              className="border border-zinc-800 bg-zinc-900 px-1.5 py-1 text-[11px] text-zinc-100"
+                            >
+                              <option value="slow">Lento</option>
+                              <option value="normal">Normal</option>
+                              <option value="fast">Rápido</option>
+                            </select>
+                            <input
+                              type="color"
+                              title="Cor de fundo"
+                              value={String(d.backgroundColor ?? "#0A0A0A")}
+                              onChange={(e) =>
+                                updateBlockData(block.id, { backgroundColor: e.target.value })
+                              }
+                              className="h-7 w-full border border-zinc-800 bg-zinc-900 cursor-pointer"
+                            />
+                            <input
+                              type="color"
+                              title="Cor do texto"
+                              value={String(d.textColor ?? "#FFFFFF")}
+                              onChange={(e) =>
+                                updateBlockData(block.id, { textColor: e.target.value })
+                              }
+                              className="h-7 w-full border border-zinc-800 bg-zinc-900 cursor-pointer"
+                            />
+                            <label className="flex items-center gap-1 text-[10px] text-zinc-300 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={d.uppercase !== false}
+                                onChange={(e) =>
+                                  updateBlockData(block.id, { uppercase: e.target.checked })
+                                }
+                                className="accent-amber-400"
+                              />
+                              MAIÚSC.
+                            </label>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {block.type === "cards" && (() => {
                       const items = Array.isArray(d.items)

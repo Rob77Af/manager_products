@@ -19,6 +19,7 @@ import {
   Type,
   Upload,
   Volume2,
+  Wand2,
 } from "lucide-react";
 import {
   createCustomSitePageAction,
@@ -42,6 +43,7 @@ import {
   TITLE_SHADOW_OPTIONS,
   sanitizeBlocks,
   sanitizeCustomCode,
+  sanitizeHeroActions,
   sanitizePageAudio,
   sanitizePageStyle,
   isValidTitlePosition,
@@ -50,6 +52,8 @@ import {
   type BackgroundPositionKey,
   type BackgroundSizeKey,
   type ContentMaxWidthKey,
+  type HeroActionStyle,
+  type ManagedHeroAction,
   type ManagedPageAudio,
   type ManagedPageBlock,
   type ManagedPageConfig,
@@ -119,7 +123,13 @@ export function SitePagesManager({
   const [draftEyebrow, setDraftEyebrow] = useState(activePage?.eyebrow ?? "");
   const [draftTitle, setDraftTitle] = useState(activePage?.title ?? "");
   const [draftSubtitle, setDraftSubtitle] = useState(activePage?.subtitle ?? "");
+  const [draftHeroActions, setDraftHeroActions] = useState<ManagedHeroAction[]>(
+    activePage?.heroActions ?? []
+  );
   const [draftBgUrl, setDraftBgUrl] = useState(activePage?.backgroundImageUrl ?? "");
+  const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null);
+  const [aiCommand, setAiCommand] = useState("");
+  const [aiRunning, setAiRunning] = useState(false);
   const [draftShowNavbar, setDraftShowNavbar] = useState(activePage?.showNavbar ?? true);
   const [draftShowAuthBar, setDraftShowAuthBar] = useState(activePage?.showAuthBar ?? true);
   const [draftShowFooter, setDraftShowFooter] = useState(activePage?.showFooter ?? true);
@@ -144,6 +154,8 @@ export function SitePagesManager({
     setDraftEyebrow(page.eyebrow ?? "");
     setDraftTitle(page.title);
     setDraftSubtitle(page.subtitle ?? "");
+    setDraftHeroActions(Array.isArray(page.heroActions) ? page.heroActions : []);
+    setFocusedBlockId(null);
     setDraftBgUrl(page.backgroundImageUrl ?? "");
     setDraftShowNavbar(page.showNavbar);
     setDraftShowAuthBar(page.showAuthBar);
@@ -191,6 +203,65 @@ export function SitePagesManager({
 
   const cleanBaseUrl = (projectBaseUrl ?? "").replace(/\/+$/, "");
 
+  const handleRunAiCommand = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const prompt = aiCommand.trim();
+    if (!prompt || aiRunning) return;
+    setAiRunning(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/pages/ai-design", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt,
+          currentTitle: draftTitle,
+          currentPath: activePage?.path ?? "/",
+        }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        patch?: {
+          eyebrow?: string;
+          title?: string;
+          subtitle?: string;
+          heroActions?: ManagedHeroAction[];
+          style?: Partial<ManagedPageStyle>;
+          addBlocks?: ManagedPageBlock[];
+          summary?: string;
+          provider?: string;
+        };
+      };
+      if (!res.ok || !json.ok || !json.patch) {
+        setFeedback({ type: "err", text: json.error || "Não foi possível aplicar o comando." });
+        return;
+      }
+      const p = json.patch;
+      if (typeof p.eyebrow === "string") setDraftEyebrow(p.eyebrow);
+      if (typeof p.title === "string") setDraftTitle(p.title);
+      if (typeof p.subtitle === "string") setDraftSubtitle(p.subtitle);
+      if (Array.isArray(p.heroActions) && p.heroActions.length > 0) {
+        setDraftHeroActions(p.heroActions);
+      }
+      if (p.style) {
+        setDraftStyle((prev) => ({ ...prev, ...p.style }));
+      }
+      if (Array.isArray(p.addBlocks) && p.addBlocks.length > 0) {
+        setDraftBlocks((prev) => [...prev, ...p.addBlocks!]);
+      }
+      setAiCommand("");
+      setFeedback({
+        type: "ok",
+        text: `${p.summary || "Ajuste aplicado"} (${p.provider === "deterministic" ? "Motor Local 0-Token" : p.provider}). Revise no Preview e salve.`,
+      });
+    } catch {
+      setFeedback({ type: "err", text: "Erro de rede ao executar comando visual." });
+    } finally {
+      setAiRunning(false);
+    }
+  };
+
   const handleSave = () => {
     if (!activePage) return;
     setFeedback(null);
@@ -202,6 +273,7 @@ export function SitePagesManager({
         eyebrow: draftEyebrow,
         title: draftTitle,
         subtitle: draftSubtitle,
+        heroActions: draftHeroActions,
         backgroundImageUrl: draftBgUrl.trim() || null,
         showNavbar: draftShowNavbar,
         showAuthBar: draftShowAuthBar,
@@ -311,6 +383,7 @@ export function SitePagesManager({
       eyebrow: draftEyebrow,
       title: draftTitle,
       subtitle: draftSubtitle,
+      heroActions: draftHeroActions,
       backgroundImageUrl: draftBgUrl.trim() || null,
       showNavbar: draftShowNavbar,
       showAuthBar: draftShowAuthBar,
@@ -341,6 +414,7 @@ export function SitePagesManager({
       if (typeof parsed.eyebrow === "string") setDraftEyebrow(parsed.eyebrow);
       if (typeof parsed.title === "string") setDraftTitle(parsed.title);
       if (typeof parsed.subtitle === "string") setDraftSubtitle(parsed.subtitle);
+      if (Array.isArray(parsed.heroActions)) setDraftHeroActions(sanitizeHeroActions(parsed.heroActions));
       if (typeof parsed.backgroundImageUrl === "string") setDraftBgUrl(parsed.backgroundImageUrl);
       if (parsed.backgroundImageUrl === null) setDraftBgUrl("");
       if (typeof parsed.showNavbar === "boolean") setDraftShowNavbar(parsed.showNavbar);
@@ -407,6 +481,31 @@ export function SitePagesManager({
           {feedback.text}
         </div>
       )}
+
+      {/* Barra de Comando Visual 2027 (IA Free / 0-Token) */}
+      <form
+        onSubmit={(e) => void handleRunAiCommand(e)}
+        className="border border-zinc-800 bg-zinc-900/60 p-2.5 flex flex-wrap items-center gap-2"
+      >
+        <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-300 shrink-0 px-1">
+          <Wand2 className="h-3.5 w-3.5" />
+          <span>Comando Visual (IA Free)</span>
+        </div>
+        <input
+          type="text"
+          value={aiCommand}
+          onChange={(e) => setAiCommand(e.target.value)}
+          placeholder='Ex: "Adiciona links Universo TS1, Entrar e Alistar-se, estilo Cinema, Fade In, Ken Burns e Bento Grid"'
+          className="flex-1 min-w-[240px] border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 outline-none focus:border-amber-400"
+        />
+        <button
+          type="submit"
+          disabled={aiRunning || !aiCommand.trim()}
+          className="bg-amber-400 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-300 disabled:opacity-50 cursor-pointer shrink-0"
+        >
+          {aiRunning ? "Aplicando..." : "Aplicar"}
+        </button>
+      </form>
 
       {/* Create Custom Page Drawer with Starter Templates */}
       {showCreateForm && (
@@ -753,6 +852,117 @@ export function SitePagesManager({
                       placeholder="Texto de apoio exibido abaixo do título principal..."
                       className="w-full border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-amber-400"
                     />
+                  </div>
+
+                  {/* Links / Botões direto abaixo do Título no Hero */}
+                  <div className="space-y-2 border-t border-zinc-800 pt-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-[10px] uppercase tracking-wider text-zinc-400">
+                        Links / Botões no Hero (ex.: Universo TS1 · Entrar)
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraftHeroActions([
+                              { id: `ha_${Date.now()}_1`, label: "UNIVERSO TS1", href: "/lore", style: "link" },
+                              { id: `ha_${Date.now()}_2`, label: "ENTRAR", href: "#login", style: "outline" },
+                              { id: `ha_${Date.now()}_3`, label: "ALISTAR-SE", href: "/invite", style: "primary" },
+                            ])
+                          }
+                          className="border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 text-[10px] text-amber-200 hover:bg-amber-400/20 cursor-pointer"
+                        >
+                          + Preset TS1
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraftHeroActions((prev) => [
+                              ...prev,
+                              {
+                                id: `ha_${Date.now()}`,
+                                label: "NOVO LINK",
+                                href: "/lore",
+                                style: "outline",
+                              },
+                            ])
+                          }
+                          className="border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-[10px] text-zinc-200 hover:border-amber-400 cursor-pointer"
+                        >
+                          + Link
+                        </button>
+                      </div>
+                    </div>
+
+                    {draftHeroActions.length === 0 ? (
+                      <p className="text-[11px] text-zinc-500">
+                        Nenhum link no Hero. Use <strong className="text-zinc-300">+ Preset TS1</strong> ou{" "}
+                        <strong className="text-zinc-300">+ Link</strong> (dica: use <code className="text-amber-300">#login</code> para abrir o modal de Entrar).
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {draftHeroActions.map((act, idx) => (
+                          <div
+                            key={act.id}
+                            className="grid grid-cols-12 gap-1.5 items-center border border-zinc-800 bg-zinc-950 p-1.5"
+                          >
+                            <input
+                              type="text"
+                              value={act.label}
+                              onChange={(e) =>
+                                setDraftHeroActions((prev) =>
+                                  prev.map((a, i) =>
+                                    i === idx ? { ...a, label: e.target.value } : a
+                                  )
+                                )
+                              }
+                              placeholder="Texto"
+                              className="col-span-4 border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-100"
+                            />
+                            <input
+                              type="text"
+                              value={act.href}
+                              onChange={(e) =>
+                                setDraftHeroActions((prev) =>
+                                  prev.map((a, i) =>
+                                    i === idx ? { ...a, href: e.target.value } : a
+                                  )
+                                )
+                              }
+                              placeholder="/lore ou #login"
+                              className="col-span-4 border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-100"
+                            />
+                            <select
+                              aria-label="Estilo do link"
+                              value={act.style}
+                              onChange={(e) =>
+                                setDraftHeroActions((prev) =>
+                                  prev.map((a, i) =>
+                                    i === idx
+                                      ? { ...a, style: e.target.value as HeroActionStyle }
+                                      : a
+                                  )
+                                )
+                              }
+                              className="col-span-3 border border-zinc-800 bg-zinc-900 px-1 py-1 text-[11px] text-zinc-100"
+                            >
+                              <option value="primary">Sólido</option>
+                              <option value="outline">Contorno</option>
+                              <option value="link">Link Limpo</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraftHeroActions((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              className="col-span-1 text-center text-zinc-500 hover:text-red-400 cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   {/* 3x3 Position Grid */}
@@ -1446,6 +1656,7 @@ export function SitePagesManager({
                   onChange={setDraftBlocks}
                   galleryItems={galleryItems}
                   accentColor={draftStyle.accentColor}
+                  focusedBlockId={focusedBlockId}
                 />
               )}
 
@@ -1478,6 +1689,7 @@ export function SitePagesManager({
                 eyebrow={draftEyebrow}
                 title={draftTitle}
                 subtitle={draftSubtitle}
+                heroActions={draftHeroActions}
                 backgroundImageUrl={draftBgUrl}
                 showNavbar={draftShowNavbar}
                 showAuthBar={draftShowAuthBar}
@@ -1487,6 +1699,15 @@ export function SitePagesManager({
                 blocks={draftBlocks}
                 customCode={draftCustomCode}
                 audio={draftAudio}
+                onSelectSection={(target) => {
+                  if (target.type === "hero") {
+                    setActiveTab("hero");
+                    setFocusedBlockId(null);
+                  } else {
+                    setActiveTab("blocks");
+                    setFocusedBlockId(target.blockId);
+                  }
+                }}
               />
             </div>
           </div>
