@@ -1,6 +1,4 @@
 export type ProjectModuleId =
-  | "roadmap"
-  | "agenda"
   | "scripts"
   | "daily-layout"
   | "graphic-studio"
@@ -17,18 +15,6 @@ export interface ProjectModuleDefinition {
 }
 
 export const PROJECT_MODULES: ProjectModuleDefinition[] = [
-  {
-    id: "roadmap",
-    label: "Roadmap & Triagem",
-    href: "/roadmap",
-    description: "Backlog, tarefas agendadas e inbox de triagem",
-  },
-  {
-    id: "agenda",
-    label: "Agenda",
-    href: "/agenda",
-    description: "Diário de trabalho, commits e briefing matinal",
-  },
   {
     id: "blog",
     label: "Blog & CMS",
@@ -64,8 +50,6 @@ export const PROJECT_MODULES: ProjectModuleDefinition[] = [
 export const ALL_MODULE_IDS: ProjectModuleId[] = PROJECT_MODULES.map((m) => m.id);
 
 export const DEFAULT_CONTENT_MODULES: ProjectModuleId[] = [
-  "roadmap",
-  "agenda",
   "scripts",
   "graphic-studio",
   "social",

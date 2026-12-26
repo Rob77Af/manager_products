@@ -20,8 +20,13 @@ import {
 const tagModeSchema = z.enum(["auto", "none", ...ROADMAP_TAG_IDS]).default("auto");
 const providerIdSchema = z.enum(["nvidia", "openrouter"]).optional();
 
+const optionalProjectIdSchema = z
+  .union([z.string().uuid("Selecione um projeto válido"), z.literal(""), z.null()])
+  .optional()
+  .transform((val) => (val && val.trim().length > 0 ? val : null));
+
 const createTaskSchema = z.object({
-  projectId: z.string().uuid("Selecione um projeto válido"),
+  projectId: optionalProjectIdSchema,
   title: z.string().min(2, "Título deve ter pelo menos 2 caracteres"),
   description: z.string().optional(),
   scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida (YYYY-MM-DD)"),
@@ -65,7 +70,7 @@ async function resolveTaggedTitle(params: {
   };
 }
 
-export async function createTaskAction(input: z.infer<typeof createTaskSchema>) {
+export async function createTaskAction(input: z.input<typeof createTaskSchema>) {
   if (!isDatabaseConfigured()) {
     return { ok: false as const, error: "DATABASE_URL não configurada." };
   }
@@ -126,6 +131,7 @@ export async function updateTaskStatusAction(
     .set({ status, updatedAt: new Date() })
     .where(eq(tasks.id, taskId));
   revalidatePath("/roadmap");
+  revalidatePath("/");
   return { ok: true as const };
 }
 
@@ -136,11 +142,12 @@ export async function deleteTaskAction(taskId: string) {
   const db = getDb();
   await db.delete(tasks).where(eq(tasks.id, taskId));
   revalidatePath("/roadmap");
+  revalidatePath("/");
   return { ok: true as const };
 }
 
 export async function createTriageItemAction(input: {
-  projectId: string;
+  projectId?: string | null;
   title: string;
   notes?: string;
   priority: "low" | "medium" | "high";
@@ -151,8 +158,13 @@ export async function createTriageItemAction(input: {
   if (!isDatabaseConfigured()) {
     return { ok: false as const, error: "DATABASE_URL não configurada." };
   }
-  if (!input.projectId || !input.title.trim()) {
-    return { ok: false as const, error: "Projeto e título são obrigatórios." };
+  if (!input.title.trim()) {
+    return { ok: false as const, error: "Título é obrigatório." };
+  }
+
+  const normalizedProjectId = optionalProjectIdSchema.safeParse(input.projectId ?? null);
+  if (!normalizedProjectId.success) {
+    return { ok: false as const, error: "Projeto selecionado inválido." };
   }
 
   const { finalTitle, classification } = await resolveTaggedTitle({
@@ -167,7 +179,7 @@ export async function createTriageItemAction(input: {
   const [created] = await db
     .insert(roadmapTriage)
     .values({
-      projectId: input.projectId,
+      projectId: normalizedProjectId.data,
       title: finalTitle,
       notes: input.notes?.trim() || null,
       priority: input.priority,
@@ -175,6 +187,7 @@ export async function createTriageItemAction(input: {
     .returning();
 
   revalidatePath("/roadmap");
+  revalidatePath("/");
   return { ok: true as const, item: created, classification };
 }
 
@@ -299,6 +312,7 @@ export async function promoteTriageItemAction(triageId: string) {
     .where(eq(roadmapTriage.id, item.id));
 
   revalidatePath("/roadmap");
+  revalidatePath("/");
   return { ok: true as const, task };
 }
 
@@ -312,5 +326,6 @@ export async function dismissTriageItemAction(triageId: string) {
     .set({ status: "dismissed", updatedAt: new Date() })
     .where(eq(roadmapTriage.id, triageId));
   revalidatePath("/roadmap");
+  revalidatePath("/");
   return { ok: true as const };
 }

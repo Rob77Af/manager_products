@@ -150,9 +150,9 @@ export const tasks = pgTable(
   "tasks",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    projectId: uuid("project_id")
-      .notNull()
-      .references(() => projects.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id").references(() => projects.id, {
+      onDelete: "set null",
+    }),
     title: text("title").notNull(),
     description: text("description"),
     scheduledDate: text("scheduled_date").notNull(), // YYYY-MM-DD
@@ -234,9 +234,9 @@ export const roadmapTriage = pgTable(
   "roadmap_triage",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    projectId: uuid("project_id")
-      .notNull()
-      .references(() => projects.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id").references(() => projects.id, {
+      onDelete: "set null",
+    }),
     title: text("title").notNull(),
     notes: text("notes"),
     priority: taskPriorityEnum("priority").notNull().default("medium"),
@@ -335,9 +335,9 @@ export const workAgendaEntries = pgTable(
   "work_agenda_entries",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    projectId: uuid("project_id")
-      .notNull()
-      .references(() => projects.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id").references(() => projects.id, {
+      onDelete: "set null",
+    }),
     workDate: text("work_date").notNull(), // YYYY-MM-DD
     title: text("title").notNull(),
     summary: text("summary").notNull().default(""),

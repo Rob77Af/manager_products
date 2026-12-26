@@ -61,16 +61,15 @@ interface NavGroup {
 
 const SIDEBAR_STORAGE_KEY = "mp_sidebar_collapsed";
 
-const navGroups: NavGroup[] = [
-  {
-    id: "operation",
-    title: "Operação",
-    items: [
-      { href: "/", label: "Visão Geral", icon: LayoutDashboard },
-      { href: "/roadmap", label: "Roadmap & Triagem", icon: ListTodo, moduleId: "roadmap" },
-      { href: "/agenda", label: "Agenda", icon: CalendarDays, moduleId: "agenda" },
-    ],
-  },
+const appNavItems: NavItem[] = [
+  { href: "/", label: "Visão Geral", icon: LayoutDashboard },
+  { href: "/roadmap", label: "Roadmap & Triagem", icon: ListTodo },
+  { href: "/agenda", label: "Agenda", icon: CalendarDays },
+  { href: "/projects", label: "Projetos", icon: FolderKanban },
+  { href: "/ai-chat", label: "Modelos IA (Free)", icon: Bot },
+];
+
+const projectNavGroups: NavGroup[] = [
   {
     id: "content",
     title: "Fluxo de Conteúdo",
@@ -100,10 +99,9 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    id: "system",
-    title: "Sistema",
+    id: "infra",
+    title: "Infra do Projeto",
     items: [
-      { href: "/ai-chat", label: "Modelos IA (Free)", icon: Bot },
       { href: "/api-keys", label: "API Keys", icon: KeyRound },
       { href: "/logs", label: "Logs & Eventos", icon: ScrollText },
     ],
@@ -142,7 +140,7 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? projects[0] ?? null;
   const enabledModules = activeProject?.enabledModules ?? ALL_MODULE_IDS;
 
-  const visibleGroups = navGroups
+  const visibleProjectGroups = projectNavGroups
     .map((group) => ({
       ...group,
       items: group.items.filter(
@@ -270,135 +268,149 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
             </button>
           </div>
 
-          {/* Seletor de Projeto Ativo (oculto quando recolhido no desktop) */}
-          <div
-            className={`border border-zinc-800 bg-zinc-900/70 p-2 space-y-1.5 ${collapsed ? "md:hidden" : ""
-              }`}
-          >
-            <div className="flex items-center justify-between px-0.5">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                Projeto Ativo
-              </span>
-              {activeProject && (
-                <span className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400 capitalize">
-                  <span className={`h-1.5 w-1.5 ${statusDot}`} />
-                  {activeProject.status}
+          {/* Bloco 1: Contexto Global do App */}
+          <nav className="space-y-0.5 pt-1" aria-label="Navegação global do App">
+            {!collapsed && (
+              <p className="px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                App (Global)
+              </p>
+            )}
+            {collapsed && (
+              <p className="md:hidden px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                App (Global)
+              </p>
+            )}
+
+            {appNavItems.map((item) => {
+              const active = pathname === item.href;
+              const Icon = item.icon;
+              const labelText =
+                item.href === "/projects" ? `${item.label} (${projects.length})` : item.label;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  title={collapsed ? labelText : undefined}
+                  onClick={() => setMobileOpen(false)}
+                  className={`flex items-center text-[15px] font-medium transition-colors ${collapsed ? "md:justify-center md:px-2 px-2.5 py-1.5 gap-2.5" : "gap-2.5 px-2.5 py-1.5"
+                    } ${active
+                      ? "border-l-2 border-indigo-400 bg-indigo-500/10 text-zinc-100"
+                      : "border-l-2 border-transparent text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
+                    }`}
+                >
+                  <Icon className={`h-4 w-4 shrink-0 ${active ? "text-indigo-400" : ""}`} />
+                  <span className={collapsed ? "md:hidden" : ""}>{labelText}</span>
+                </Link>
+              );
+            })}
+          </nav>
+
+          {/* Divisor + Seletor de Projeto Ativo */}
+          <div className="border-t border-zinc-800/80 pt-2.5 space-y-2.5">
+            <div
+              className={`border border-zinc-800 bg-zinc-900/70 p-2 space-y-1.5 ${collapsed ? "md:hidden" : ""
+                }`}
+            >
+              <div className="flex items-center justify-between px-0.5">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">
+                  Projeto Ativo
                 </span>
+                {activeProject && (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400 capitalize">
+                    <span className={`h-1.5 w-1.5 ${statusDot}`} />
+                    {activeProject.status}
+                  </span>
+                )}
+              </div>
+
+              {projects.length > 0 ? (
+                <select
+                  value={activeProject?.id ?? ""}
+                  disabled={isPending}
+                  onChange={(e) => handleSelectProject(e.target.value)}
+                  aria-label="Selecionar projeto ativo"
+                  className="w-full border border-zinc-700 bg-zinc-950 px-2 py-1 text-[13px] font-semibold text-zinc-100 focus:border-indigo-500 outline-none cursor-pointer"
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.slug})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p className="text-[13px] text-zinc-500 px-0.5">Nenhum projeto cadastrado</p>
+              )}
+
+              {activeProject?.quickLinks && activeProject.quickLinks.length > 0 && (
+                <div className="pt-0.5 flex flex-wrap items-center gap-1">
+                  {activeProject.quickLinks.slice(0, 4).map((qlink) => (
+                    <a
+                      key={qlink.id}
+                      href={qlink.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={qlink.url}
+                      className="inline-flex items-center gap-1 border border-zinc-700/80 bg-zinc-950 px-1.5 py-0.5 text-xs text-zinc-300 hover:border-indigo-500/60 hover:text-indigo-200 transition-colors"
+                    >
+                      <span className="truncate max-w-[96px]">{qlink.label}</span>
+                      <ExternalLink className="h-2.5 w-2.5 text-indigo-400 shrink-0" />
+                    </a>
+                  ))}
+                  <Link
+                    href="/projects"
+                    onClick={() => setMobileOpen(false)}
+                    title="Editar links rápidos em Projetos"
+                    className="px-1.5 py-0.5 text-xs text-indigo-400 hover:text-indigo-300"
+                  >
+                    Editar
+                  </Link>
+                </div>
               )}
             </div>
 
-            {projects.length > 0 ? (
-              <select
-                value={activeProject?.id ?? ""}
-                disabled={isPending}
-                onChange={(e) => handleSelectProject(e.target.value)}
-                aria-label="Selecionar projeto ativo"
-                className="w-full border border-zinc-700 bg-zinc-950 px-2 py-1 text-[13px] font-semibold text-zinc-100 focus:border-indigo-500 outline-none cursor-pointer"
-              >
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.slug})
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <p className="text-[13px] text-zinc-500 px-0.5">Nenhum projeto cadastrado</p>
-            )}
-
-            <Link
-              href="/projects"
-              onClick={() => setMobileOpen(false)}
-              className={`flex items-center gap-2 px-2 py-1 text-[13px] font-medium transition-colors ${pathname === "/projects"
-                  ? "border-l-2 border-indigo-400 bg-indigo-500/10 text-zinc-100"
-                  : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-                }`}
-            >
-              <FolderKanban className="h-3.5 w-3.5 shrink-0" />
-              Gerenciar Projetos ({projects.length})
-            </Link>
-
-            {activeProject?.quickLinks && activeProject.quickLinks.length > 0 && (
-              <div className="pt-0.5 flex flex-wrap items-center gap-1">
-                {activeProject.quickLinks.slice(0, 4).map((qlink) => (
-                  <a
-                    key={qlink.id}
-                    href={qlink.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={qlink.url}
-                    className="inline-flex items-center gap-1 border border-zinc-700/80 bg-zinc-950 px-1.5 py-0.5 text-xs text-zinc-300 hover:border-indigo-500/60 hover:text-indigo-200 transition-colors"
-                  >
-                    <span className="truncate max-w-[96px]">{qlink.label}</span>
-                    <ExternalLink className="h-2.5 w-2.5 text-indigo-400 shrink-0" />
-                  </a>
-                ))}
-                <Link
-                  href="/projects"
-                  onClick={() => setMobileOpen(false)}
-                  title="Editar links rápidos em Projetos"
-                  className="px-1.5 py-0.5 text-xs text-indigo-400 hover:text-indigo-300"
+            {/* Bloco 2: Navegação do Projeto Ativo */}
+            <nav className="space-y-2.5" aria-label="Navegação do Projeto Ativo">
+              {visibleProjectGroups.map((group, idx) => (
+                <div
+                  key={group.id}
+                  className={`space-y-0.5 ${collapsed && idx > 0 ? "md:border-t md:border-zinc-800/80 md:pt-1.5" : ""
+                    }`}
                 >
-                  Editar
-                </Link>
-              </div>
-            )}
+                  {!collapsed && (
+                    <p className="px-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                      {group.title}
+                    </p>
+                  )}
+                  {collapsed && (
+                    <p className="md:hidden px-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                      {group.title}
+                    </p>
+                  )}
+
+                  {group.items.map((item) => {
+                    const active = pathname === item.href;
+                    const Icon = item.icon;
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        title={collapsed ? item.label : undefined}
+                        onClick={() => setMobileOpen(false)}
+                        className={`flex items-center text-[15px] font-medium transition-colors ${collapsed ? "md:justify-center md:px-2 px-2.5 py-1.5 gap-2.5" : "gap-2.5 px-2.5 py-1.5"
+                          } ${active
+                            ? "border-l-2 border-indigo-400 bg-indigo-500/10 text-zinc-100"
+                            : "border-l-2 border-transparent text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
+                          }`}
+                      >
+                        <Icon className={`h-4 w-4 shrink-0 ${active ? "text-indigo-400" : ""}`} />
+                        <span className={collapsed ? "md:hidden" : ""}>{item.label}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              ))}
+            </nav>
           </div>
-
-          {collapsed && (
-            <Link
-              href="/projects"
-              title={`Projetos (${activeProject?.name ?? "Selecionar"})`}
-              className={`hidden md:flex items-center justify-center p-2 transition-colors ${pathname === "/projects"
-                  ? "border-l-2 border-indigo-400 bg-indigo-500/10 text-zinc-100"
-                  : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
-                }`}
-            >
-              <FolderKanban className="h-4 w-4 shrink-0" />
-            </Link>
-          )}
-
-          {/* Navegação agrupada por fluxo */}
-          <nav className="space-y-2.5">
-            {visibleGroups.map((group, idx) => (
-              <div
-                key={group.id}
-                className={`space-y-0.5 ${collapsed && idx > 0 ? "md:border-t md:border-zinc-800/80 md:pt-1.5" : ""
-                  }`}
-              >
-                {!collapsed && (
-                  <p className="px-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                    {group.title}
-                  </p>
-                )}
-                {collapsed && (
-                  <p className="md:hidden px-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                    {group.title}
-                  </p>
-                )}
-
-                {group.items.map((item) => {
-                  const active = pathname === item.href;
-                  const Icon = item.icon;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      title={collapsed ? item.label : undefined}
-                      onClick={() => setMobileOpen(false)}
-                      className={`flex items-center text-[15px] font-medium transition-colors ${collapsed ? "md:justify-center md:px-2 px-2.5 py-1.5 gap-2.5" : "gap-2.5 px-2.5 py-1.5"
-                        } ${active
-                          ? "border-l-2 border-indigo-400 bg-indigo-500/10 text-zinc-100"
-                          : "border-l-2 border-transparent text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
-                        }`}
-                    >
-                      <Icon className={`h-4 w-4 shrink-0 ${active ? "text-indigo-400" : ""}`} />
-                      <span className={collapsed ? "md:hidden" : ""}>{item.label}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-            ))}
-          </nav>
         </div>
 
         <button

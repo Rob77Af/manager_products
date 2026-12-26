@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Circle,
   Clock,
+  FolderKanban,
   Inbox,
   ListTodo,
   Loader2,
@@ -37,12 +38,14 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 
 interface RoadmapManagerProps {
-  project: Project;
+  projects: Project[];
+  activeProjectId: string | null;
   initialTasks: Task[];
   initialTriage: RoadmapTriageItem[];
 }
 
 type TagSelection = "auto" | "none" | RoadmapTagId;
+type ProjectFilterValue = "all" | "general" | string;
 
 function formatClassificationNotice(classification: {
   tag: { label: string };
@@ -58,20 +61,25 @@ function formatClassificationNotice(classification: {
 }
 
 export function RoadmapManager({
-  project,
+  projects,
+  activeProjectId,
   initialTasks,
   initialTriage,
 }: RoadmapManagerProps) {
   const [activeTab, setActiveTab] = useState<"roadmap" | "triage">("roadmap");
   const [statusFilter, setStatusFilter] = useState<"all" | "todo" | "in_progress" | "done">("all");
   const [tagFilter, setTagFilter] = useState<"all" | RoadmapTagId>("all");
+  const [projectFilter, setProjectFilter] = useState<ProjectFilterValue>("all");
   const [openPanel, setOpenPanel] = useState<"none" | "task" | "triage">("none");
+
+  const projectById = new Map(projects.map((p) => [p.id, p]));
 
   // Seleção do modelo gratuito do Adapter para classificação
   const [providerId, setProviderId] = useState<ProviderId>("nvidia");
   const [modelId, setModelId] = useState<string>(CATALOG.nvidia.models[0].id);
 
   // Formulário Nova Tarefa
+  const [taskProjectId, setTaskProjectId] = useState<string>("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [scheduledDate, setScheduledDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -79,6 +87,7 @@ export function RoadmapManager({
   const [taskTag, setTaskTag] = useState<TagSelection>("auto");
 
   // Formulário Nova Ideia (Triagem)
+  const [triageProjectId, setTriageProjectId] = useState<string>("");
   const [triageTitle, setTriageTitle] = useState("");
   const [triageNotes, setTriageNotes] = useState("");
   const [triagePriority, setTriagePriority] = useState<"low" | "medium" | "high">("medium");
@@ -89,14 +98,22 @@ export function RoadmapManager({
   const [classifyingKey, setClassifyingKey] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const inboxTriage = initialTriage.filter((t) => t.status === "inbox");
+  function matchesProjectFilter(itemProjectId: string | null) {
+    if (projectFilter === "all") return true;
+    if (projectFilter === "general") return itemProjectId === null;
+    return itemProjectId === projectFilter;
+  }
 
-  const filteredTriage = inboxTriage.filter((item) => {
+  const inboxTriage = initialTriage.filter((t) => t.status === "inbox");
+  const scopedTriage = inboxTriage.filter((t) => matchesProjectFilter(t.projectId));
+  const scopedTasks = initialTasks.filter((t) => matchesProjectFilter(t.projectId));
+
+  const filteredTriage = scopedTriage.filter((item) => {
     if (tagFilter === "all") return true;
     return parseTaggedTitle(item.title).tag?.id === tagFilter;
   });
 
-  const filteredTasks = initialTasks.filter((t) => {
+  const filteredTasks = scopedTasks.filter((t) => {
     if (statusFilter !== "all" && t.status !== statusFilter) return false;
     if (tagFilter !== "all" && parseTaggedTitle(t.title).tag?.id !== tagFilter) return false;
     return true;
@@ -104,7 +121,7 @@ export function RoadmapManager({
 
   // Etiquetas presentes nos itens atuais (para exibir filtros úteis)
   const presentTagIds = new Set<RoadmapTagId>();
-  for (const t of activeTab === "triage" ? inboxTriage : initialTasks) {
+  for (const t of activeTab === "triage" ? scopedTriage : scopedTasks) {
     const parsed = parseTaggedTitle(t.title).tag;
     if (parsed) presentTagIds.add(parsed.id);
   }
@@ -179,7 +196,7 @@ export function RoadmapManager({
     setNotice(null);
     startTransition(async () => {
       const res = await createTaskAction({
-        projectId: project.id,
+        projectId: taskProjectId || null,
         title,
         description,
         scheduledDate,
@@ -209,7 +226,7 @@ export function RoadmapManager({
     setNotice(null);
     startTransition(async () => {
       const res = await createTriageItemAction({
-        projectId: project.id,
+        projectId: triageProjectId || null,
         title: triageTitle,
         notes: triageNotes,
         priority: triagePriority,
@@ -232,17 +249,27 @@ export function RoadmapManager({
     });
   }
 
+  function openFormPanel(target: "task" | "triage") {
+    const defaultProj =
+      projectFilter !== "all" && projectFilter !== "general" ? projectFilter : "";
+    if (target === "task") {
+      setTaskProjectId(defaultProj);
+    } else {
+      setTriageProjectId(defaultProj);
+    }
+    setOpenPanel((p) => (p === target ? "none" : target));
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Roadmap & Triagem"
-        description="Gerencie o backlog de entregas e capture ideias ou bugs na triagem com classificação automática de etiqueta por IA gratuita (UI/UX, Frontend, Backend, etc.)."
-        projectBadge={{ name: project.name, slug: project.slug, status: project.status }}
+        description="Contexto global do App: gerencie entregas de todos os projetos e capture ideias na triagem com vínculo opcional a um projeto."
         actions={
           <>
             <button
               type="button"
-              onClick={() => setOpenPanel((p) => (p === "triage" ? "none" : "triage"))}
+              onClick={() => openFormPanel("triage")}
               className={`inline-flex items-center gap-2 border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                 openPanel === "triage"
                   ? "border-amber-500/60 bg-amber-500/20 text-amber-200"
@@ -254,7 +281,7 @@ export function RoadmapManager({
             </button>
             <button
               type="button"
-              onClick={() => setOpenPanel((p) => (p === "task" ? "none" : "task"))}
+              onClick={() => openFormPanel("task")}
               className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                 openPanel === "task"
                   ? "border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800"
@@ -352,7 +379,7 @@ export function RoadmapManager({
               Fechar
             </button>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <input
               type="text"
               required
@@ -361,6 +388,19 @@ export function RoadmapManager({
               onChange={(e) => setTitle(e.target.value)}
               className="border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
             />
+            <select
+              value={taskProjectId}
+              onChange={(e) => setTaskProjectId(e.target.value)}
+              aria-label="Projeto da tarefa"
+              className="border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+            >
+              <option value="">Geral (App / Sem projeto)</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  Projeto: {p.name}
+                </option>
+              ))}
+            </select>
             <div className="flex gap-2">
               <input
                 type="date"
@@ -448,14 +488,29 @@ export function RoadmapManager({
               Fechar
             </button>
           </div>
-          <input
-            type="text"
-            required
-            placeholder="Nova ideia / bug / melhoria"
-            value={triageTitle}
-            onChange={(e) => setTriageTitle(e.target.value)}
-            className="w-full border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-          />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <input
+              type="text"
+              required
+              placeholder="Nova ideia / bug / melhoria"
+              value={triageTitle}
+              onChange={(e) => setTriageTitle(e.target.value)}
+              className="md:col-span-2 border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+            />
+            <select
+              value={triageProjectId}
+              onChange={(e) => setTriageProjectId(e.target.value)}
+              aria-label="Projeto da ideia"
+              className="border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+            >
+              <option value="">Geral (App / Sem projeto)</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  Projeto: {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
           <textarea
             rows={2}
             placeholder="Notas rápidas"
@@ -529,7 +584,7 @@ export function RoadmapManager({
               }`}
             >
               <ListTodo className="h-3.5 w-3.5" />
-              Roadmap ({initialTasks.length})
+              Roadmap ({scopedTasks.length})
             </button>
 
             <button
@@ -546,9 +601,9 @@ export function RoadmapManager({
             >
               <Inbox className="h-3.5 w-3.5" />
               Inbox de Triagem
-              {inboxTriage.length > 0 && (
+              {scopedTriage.length > 0 && (
                 <span className="bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 text-[10px] text-amber-300">
-                  {inboxTriage.length}
+                  {scopedTriage.length}
                 </span>
               )}
             </button>
@@ -577,6 +632,51 @@ export function RoadmapManager({
               ))}
             </div>
           )}
+        </div>
+
+        {/* Filtro por Projeto */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-zinc-500 inline-flex items-center gap-1 mr-1">
+            <FolderKanban className="h-3 w-3" />
+            Contexto:
+          </span>
+          <button
+            type="button"
+            onClick={() => setProjectFilter("all")}
+            className={`border px-2.5 py-0.5 text-[11px] font-medium cursor-pointer ${
+              projectFilter === "all"
+                ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-200"
+                : "border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-zinc-200"
+            }`}
+          >
+            Todos
+          </button>
+          <button
+            type="button"
+            onClick={() => setProjectFilter("general")}
+            className={`border px-2.5 py-0.5 text-[11px] font-medium cursor-pointer ${
+              projectFilter === "general"
+                ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-200"
+                : "border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-zinc-200"
+            }`}
+          >
+            Geral (App)
+          </button>
+          {projects.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setProjectFilter((curr) => (curr === p.id ? "all" : p.id))}
+              className={`border px-2.5 py-0.5 text-[11px] font-medium cursor-pointer ${
+                projectFilter === p.id
+                  ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-200"
+                  : "border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              {p.name}
+              {activeProjectId === p.id ? " · ativo" : ""}
+            </button>
+          ))}
         </div>
 
         {/* Filtro por Etiqueta */}
@@ -629,6 +729,7 @@ export function RoadmapManager({
             {filteredTriage.map((item) => {
               const { tag, cleanTitle } = parseTaggedTitle(item.title);
               const isClassifying = classifyingKey === `triage-${item.id}`;
+              const linkedProject = item.projectId ? projectById.get(item.projectId) : null;
               return (
                 <div
                   key={item.id}
@@ -636,6 +737,16 @@ export function RoadmapManager({
                 >
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1 border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                          linkedProject
+                            ? "border-zinc-700 bg-zinc-900 text-zinc-300"
+                            : "border-indigo-500/30 bg-indigo-500/10 text-indigo-300"
+                        }`}
+                      >
+                        <FolderKanban className="h-2.5 w-2.5" />
+                        {linkedProject ? linkedProject.name : "Geral"}
+                      </span>
                       {tag && (
                         <span
                           className={`inline-flex items-center gap-1 border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${tag.badgeClass}`}
@@ -718,6 +829,7 @@ export function RoadmapManager({
           {filteredTasks.map((task) => {
             const { tag, cleanTitle } = parseTaggedTitle(task.title);
             const isClassifying = classifyingKey === `task-${task.id}`;
+            const linkedProject = task.projectId ? projectById.get(task.projectId) : null;
             return (
               <div
                 key={task.id}
@@ -751,6 +863,16 @@ export function RoadmapManager({
                   </button>
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1 border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                          linkedProject
+                            ? "border-zinc-700 bg-zinc-900 text-zinc-300"
+                            : "border-indigo-500/30 bg-indigo-500/10 text-indigo-300"
+                        }`}
+                      >
+                        <FolderKanban className="h-2.5 w-2.5" />
+                        {linkedProject ? linkedProject.name : "Geral"}
+                      </span>
                       {tag && (
                         <span
                           className={`inline-flex items-center gap-1 border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${tag.badgeClass}`}

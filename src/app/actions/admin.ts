@@ -12,8 +12,6 @@ import { runAndPersistHealthCheck } from "@/services/connectors/base-connector";
 import { getConnectorForProject } from "@/services/connectors/registry";
 
 const moduleIdSchema = z.enum([
-  "roadmap",
-  "agenda",
   "scripts",
   "daily-layout",
   "graphic-studio",

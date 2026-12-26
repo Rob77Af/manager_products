@@ -22,7 +22,7 @@ export default async function DashboardLayout({
     const ctx = await getActiveProjectContext();
     projects = ctx.projects;
     activeProject = ctx.activeProject;
-    aiSummary = await getWeeklyAiSummary(activeProject?.id ?? null);
+    aiSummary = await getWeeklyAiSummary("all");
   } catch (err) {
     const raw = err instanceof Error ? err.message : "Erro ao conectar no banco de dados.";
     const causeMsg =
@@ -87,7 +87,7 @@ export default async function DashboardLayout({
       <main className="flex-1 min-w-0 w-full p-4 sm:p-6 lg:p-8 overflow-y-auto">
         <div className="max-w-[1440px] mx-auto w-full">
           {aiSummary && (
-            <AiConsumptionBanner summary={aiSummary} projectName={activeProject?.name} />
+            <AiConsumptionBanner summary={aiSummary} projectName="App (Todos os projetos)" />
           )}
           {children}
         </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { CalendarDays, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { CalendarDays, FolderKanban, Plus, Sparkles, Trash2, X } from "lucide-react";
 import type { Project, WorkAgendaEntry } from "@/db/schema";
 import {
   deleteAgendaEntryAction,
@@ -12,12 +12,22 @@ import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 
 interface AgendaManagerProps {
-  project: Project;
+  projects: Project[];
+  activeProjectId: string | null;
   initialEntries: WorkAgendaEntry[];
 }
 
-export function AgendaManager({ project, initialEntries }: AgendaManagerProps) {
+type ProjectFilterValue = "all" | "general" | string;
+
+export function AgendaManager({
+  projects,
+  activeProjectId,
+  initialEntries,
+}: AgendaManagerProps) {
   const [showForm, setShowForm] = useState(false);
+  const [projectFilter, setProjectFilter] = useState<ProjectFilterValue>("all");
+  const [editingEntryId, setEditingEntryId] = useState<string | undefined>(undefined);
+  const [entryProjectId, setEntryProjectId] = useState<string>("");
   const [workDate, setWorkDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
@@ -27,9 +37,21 @@ export function AgendaManager({ project, initialEntries }: AgendaManagerProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const totalCommits = initialEntries.reduce((acc, e) => acc + (e.commitsCount || 0), 0);
+  const projectById = new Map(projects.map((p) => [p.id, p]));
+
+  const filteredEntries = initialEntries.filter((entry) => {
+    if (projectFilter === "all") return true;
+    if (projectFilter === "general") return entry.projectId === null;
+    return entry.projectId === projectFilter;
+  });
+
+  const totalCommits = filteredEntries.reduce((acc, e) => acc + (e.commitsCount || 0), 0);
 
   function resetForm(closeAfter = true) {
+    setEditingEntryId(undefined);
+    setEntryProjectId(
+      projectFilter !== "all" && projectFilter !== "general" ? projectFilter : ""
+    );
     setWorkDate(new Date().toISOString().slice(0, 10));
     setTitle("");
     setSummary("");
@@ -39,6 +61,8 @@ export function AgendaManager({ project, initialEntries }: AgendaManagerProps) {
   }
 
   function loadEntry(entry: WorkAgendaEntry) {
+    setEditingEntryId(entry.id);
+    setEntryProjectId(entry.projectId ?? "");
     setWorkDate(entry.workDate);
     setTitle(entry.title);
     setSummary(entry.summary);
@@ -56,7 +80,8 @@ export function AgendaManager({ project, initialEntries }: AgendaManagerProps) {
     setNotice(null);
     startTransition(async () => {
       const res = await saveAgendaEntryAction({
-        projectId: project.id,
+        entryId: editingEntryId,
+        projectId: entryProjectId || null,
         workDate,
         title,
         summary,
@@ -76,8 +101,7 @@ export function AgendaManager({ project, initialEntries }: AgendaManagerProps) {
     <div className="space-y-6">
       <PageHeader
         title="Agenda de Trabalho"
-        description="Diário executivo de entregas, commits e plano diário automático das 05:00."
-        projectBadge={{ name: project.name, slug: project.slug, status: project.status }}
+        description="Contexto global do App: diário executivo de entregas, commits e plano diário automático das 05:00 entre todos os projetos."
         actions={
           <>
             <button
@@ -101,7 +125,10 @@ export function AgendaManager({ project, initialEntries }: AgendaManagerProps) {
               type="button"
               onClick={() => {
                 if (showForm) resetForm(true);
-                else setShowForm(true);
+                else {
+                  resetForm(false);
+                  setShowForm(true);
+                }
               }}
               className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                 showForm
@@ -125,15 +152,61 @@ export function AgendaManager({ project, initialEntries }: AgendaManagerProps) {
         }
       />
 
-      {/* Faixa compacta de resumo */}
-      <div className="flex flex-wrap items-center gap-6 border border-zinc-800 bg-zinc-900/40 px-4 py-3 text-xs text-zinc-400">
-        <span>
-          Dias registrados:{" "}
-          <strong className="text-zinc-100">{initialEntries.length}</strong>
-        </span>
-        <span>
-          Commits contabilizados: <strong className="text-zinc-100">{totalCommits}</strong>
-        </span>
+      {/* Filtro por Projeto + Resumo */}
+      <div className="space-y-3 border border-zinc-800 bg-zinc-900/40 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-zinc-500 inline-flex items-center gap-1 mr-1">
+            <FolderKanban className="h-3 w-3" />
+            Contexto:
+          </span>
+          <button
+            type="button"
+            onClick={() => setProjectFilter("all")}
+            className={`border px-2.5 py-0.5 text-[11px] font-medium cursor-pointer ${
+              projectFilter === "all"
+                ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-200"
+                : "border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-zinc-200"
+            }`}
+          >
+            Todos
+          </button>
+          <button
+            type="button"
+            onClick={() => setProjectFilter("general")}
+            className={`border px-2.5 py-0.5 text-[11px] font-medium cursor-pointer ${
+              projectFilter === "general"
+                ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-200"
+                : "border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-zinc-200"
+            }`}
+          >
+            Geral (App)
+          </button>
+          {projects.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setProjectFilter((curr) => (curr === p.id ? "all" : p.id))}
+              className={`border px-2.5 py-0.5 text-[11px] font-medium cursor-pointer ${
+                projectFilter === p.id
+                  ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-200"
+                  : "border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              {p.name}
+              {activeProjectId === p.id ? " · ativo" : ""}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-6 text-xs text-zinc-400 pt-1 border-t border-zinc-800/80">
+          <span>
+            Registros exibidos:{" "}
+            <strong className="text-zinc-100">{filteredEntries.length}</strong>
+          </span>
+          <span>
+            Commits contabilizados: <strong className="text-zinc-100">{totalCommits}</strong>
+          </span>
+        </div>
       </div>
 
       {notice && (
@@ -155,7 +228,7 @@ export function AgendaManager({ project, initialEntries }: AgendaManagerProps) {
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold flex items-center gap-2">
               <Plus className="h-4 w-4 text-indigo-400" />
-              Registrar Dia de Trabalho
+              {editingEntryId ? "Editar Registro de Trabalho" : "Registrar Dia de Trabalho"}
             </h2>
             <button
               type="button"
@@ -165,13 +238,26 @@ export function AgendaManager({ project, initialEntries }: AgendaManagerProps) {
               Fechar
             </button>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
             <input
               type="date"
               value={workDate}
               onChange={(e) => setWorkDate(e.target.value)}
               className="border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
             />
+            <select
+              value={entryProjectId}
+              onChange={(e) => setEntryProjectId(e.target.value)}
+              aria-label="Projeto do registro"
+              className="border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+            >
+              <option value="">Geral (App / Sem projeto)</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  Projeto: {p.name}
+                </option>
+              ))}
+            </select>
             <input
               type="text"
               required
@@ -224,9 +310,9 @@ export function AgendaManager({ project, initialEntries }: AgendaManagerProps) {
 
       <section className="space-y-3">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-          Histórico de Trabalho ({initialEntries.length})
+          Histórico de Trabalho ({filteredEntries.length})
         </h3>
-        {initialEntries.length === 0 ? (
+        {filteredEntries.length === 0 ? (
           <EmptyState
             icon={<CalendarDays className="h-5 w-5" />}
             title="Nenhum dia registrado"
@@ -234,53 +320,68 @@ export function AgendaManager({ project, initialEntries }: AgendaManagerProps) {
           />
         ) : (
           <div className="space-y-2.5">
-            {initialEntries.map((entry) => (
-              <div
-                key={entry.id}
-                className="border border-zinc-800 bg-zinc-900/50 p-4 flex items-start justify-between gap-4"
-              >
-                <div className="space-y-1.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <CalendarDays className="h-4 w-4 text-indigo-400 shrink-0" />
-                    <span className="bg-zinc-800 px-2 py-0.5 text-xs font-medium text-zinc-200">
-                      {entry.workDate}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => loadEntry(entry)}
-                      className="text-sm font-semibold text-zinc-100 hover:text-indigo-300 text-left cursor-pointer"
-                    >
-                      {entry.title}
-                    </button>
-                    <span className="text-xs text-zinc-500">
-                      {entry.commitsCount} commits
-                    </span>
-                  </div>
-                  {entry.summary && (
-                    <p className="text-xs text-zinc-300 whitespace-pre-line leading-relaxed">
-                      {entry.summary}
-                    </p>
-                  )}
-                  {entry.notes && (
-                    <p className="text-xs text-zinc-500">Notas: {entry.notes}</p>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  disabled={isPending}
-                  onClick={() =>
-                    startTransition(() => {
-                      void deleteAgendaEntryAction(entry.id);
-                    })
-                  }
-                  className="p-2 text-zinc-500 hover:bg-zinc-800 hover:text-red-400 cursor-pointer shrink-0"
-                  title="Excluir registro"
+            {filteredEntries.map((entry) => {
+              const linkedProject = entry.projectId
+                ? projectById.get(entry.projectId)
+                : null;
+              return (
+                <div
+                  key={entry.id}
+                  className="border border-zinc-800 bg-zinc-900/50 p-4 flex items-start justify-between gap-4"
                 >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <CalendarDays className="h-4 w-4 text-indigo-400 shrink-0" />
+                      <span className="bg-zinc-800 px-2 py-0.5 text-xs font-medium text-zinc-200">
+                        {entry.workDate}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                          linkedProject
+                            ? "border-zinc-700 bg-zinc-900 text-zinc-300"
+                            : "border-indigo-500/30 bg-indigo-500/10 text-indigo-300"
+                        }`}
+                      >
+                        <FolderKanban className="h-2.5 w-2.5" />
+                        {linkedProject ? linkedProject.name : "Geral"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => loadEntry(entry)}
+                        className="text-sm font-semibold text-zinc-100 hover:text-indigo-300 text-left cursor-pointer"
+                      >
+                        {entry.title}
+                      </button>
+                      <span className="text-xs text-zinc-500">
+                        {entry.commitsCount} commits
+                      </span>
+                    </div>
+                    {entry.summary && (
+                      <p className="text-xs text-zinc-300 whitespace-pre-line leading-relaxed">
+                        {entry.summary}
+                      </p>
+                    )}
+                    {entry.notes && (
+                      <p className="text-xs text-zinc-500">Notas: {entry.notes}</p>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() =>
+                      startTransition(() => {
+                        void deleteAgendaEntryAction(entry.id);
+                      })
+                    }
+                    className="p-2 text-zinc-500 hover:bg-zinc-800 hover:text-red-400 cursor-pointer shrink-0"
+                    title="Excluir registro"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>

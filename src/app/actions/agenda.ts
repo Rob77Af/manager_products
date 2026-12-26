@@ -1,14 +1,20 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { workAgendaEntries } from "@/db/schema";
 import { runMorningBriefing } from "@/services/automation/morning-briefing";
 
+const optionalProjectIdSchema = z
+  .union([z.string().uuid("Selecione um projeto válido"), z.literal(""), z.null()])
+  .optional()
+  .transform((val) => (val && val.trim().length > 0 ? val : null));
+
 const saveAgendaSchema = z.object({
-  projectId: z.string().uuid("Selecione um projeto"),
+  entryId: z.string().uuid().optional(),
+  projectId: optionalProjectIdSchema,
   workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida (YYYY-MM-DD)"),
   title: z.string().min(2, "Título obrigatório"),
   summary: z.string().optional(),
@@ -16,7 +22,7 @@ const saveAgendaSchema = z.object({
   commitsCount: z.number().int().min(0).default(0),
 });
 
-export async function saveAgendaEntryAction(input: z.infer<typeof saveAgendaSchema>) {
+export async function saveAgendaEntryAction(input: z.input<typeof saveAgendaSchema>) {
   if (!isDatabaseConfigured()) {
     return { ok: false as const, error: "DATABASE_URL não configurada." };
   }
@@ -26,16 +32,21 @@ export async function saveAgendaEntryAction(input: z.infer<typeof saveAgendaSche
   }
 
   const db = getDb();
-  const [existing] = await db
-    .select()
-    .from(workAgendaEntries)
-    .where(
-      and(
-        eq(workAgendaEntries.projectId, parsed.data.projectId),
-        eq(workAgendaEntries.workDate, parsed.data.workDate)
-      )
-    )
-    .limit(1);
+  const projectCondition = parsed.data.projectId
+    ? eq(workAgendaEntries.projectId, parsed.data.projectId)
+    : isNull(workAgendaEntries.projectId);
+
+  const [existing] = parsed.data.entryId
+    ? await db
+        .select()
+        .from(workAgendaEntries)
+        .where(eq(workAgendaEntries.id, parsed.data.entryId))
+        .limit(1)
+    : await db
+        .select()
+        .from(workAgendaEntries)
+        .where(and(projectCondition, eq(workAgendaEntries.workDate, parsed.data.workDate)))
+        .limit(1);
 
   const values = {
     projectId: parsed.data.projectId,
@@ -58,6 +69,7 @@ export async function saveAgendaEntryAction(input: z.infer<typeof saveAgendaSche
   }
 
   revalidatePath("/agenda");
+  revalidatePath("/");
   return { ok: true as const };
 }
 
@@ -68,6 +80,7 @@ export async function deleteAgendaEntryAction(id: string) {
   const db = getDb();
   await db.delete(workAgendaEntries).where(eq(workAgendaEntries.id, id));
   revalidatePath("/agenda");
+  revalidatePath("/");
   return { ok: true as const };
 }
 

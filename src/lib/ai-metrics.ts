@@ -788,8 +788,10 @@ function evaluateAiConsumptionAlert(metrics: {
   };
 }
 
-/** Loads the last 14 days of AI usage telemetry for a project (or global) and summarizes it. */
-export async function getWeeklyAiSummary(projectId: string | null): Promise<WeeklyAiSummary> {
+/** Loads the last 14 days of AI usage telemetry for a project, global ("all"), or unassigned (null). */
+export async function getWeeklyAiSummary(
+  projectId: string | "all" | null
+): Promise<WeeklyAiSummary> {
   const weeklyBudget = getWeeklyTokenBudget();
   if (!isDatabaseConfigured()) {
     return summarizeAiUsageLogs([], weeklyBudget);
@@ -798,17 +800,20 @@ export async function getWeeklyAiSummary(projectId: string | null): Promise<Week
   const since = new Date(Date.now() - 14 * 86_400_000);
   const db = getDb();
 
-  const condition = projectId
-    ? and(
-        eq(auditLogs.projectId, projectId),
-        eq(auditLogs.action, "ai_usage"),
-        gte(auditLogs.createdAt, since)
-      )
-    : and(
-        isNull(auditLogs.projectId),
-        eq(auditLogs.action, "ai_usage"),
-        gte(auditLogs.createdAt, since)
-      );
+  const condition =
+    projectId === "all"
+      ? and(eq(auditLogs.action, "ai_usage"), gte(auditLogs.createdAt, since))
+      : projectId
+        ? and(
+            eq(auditLogs.projectId, projectId),
+            eq(auditLogs.action, "ai_usage"),
+            gte(auditLogs.createdAt, since)
+          )
+        : and(
+            isNull(auditLogs.projectId),
+            eq(auditLogs.action, "ai_usage"),
+            gte(auditLogs.createdAt, since)
+          );
 
   const rows = await db
     .select({
