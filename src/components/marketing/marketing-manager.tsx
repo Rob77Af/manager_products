@@ -3,7 +3,9 @@
 import { useMemo, useState, useTransition } from "react";
 import {
   BarChart3,
+  BookOpen,
   Check,
+  CheckCircle2,
   Copy,
   ExternalLink,
   Link2,
@@ -55,7 +57,7 @@ interface MarketingManagerProps {
   galleryItems: ProjectGalleryItem[];
 }
 
-type MarketingTab = "campaigns" | "utm" | "creatives" | "pixels";
+type MarketingTab = "campaigns" | "utm" | "creatives" | "pixels" | "guide";
 
 export function MarketingManager({
   projectId,
@@ -300,6 +302,7 @@ export function MarketingManager({
     { id: "utm", label: "Gerador de UTMs", icon: Link2, count: state.utmLinks.length },
     { id: "creatives", label: "Criativos A/B", icon: Sparkles, count: state.creatives.length },
     { id: "pixels", label: "Pixels & Tracking", icon: Radar },
+    { id: "guide", label: "Tutorial & Guia", icon: BookOpen },
   ];
 
   return (
@@ -1001,6 +1004,185 @@ export function MarketingManager({
               <Save className="h-3.5 w-3.5" />
               Salvar Pixels
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: TUTORIAL & GUIA */}
+      {tab === "guide" && (
+        <div className="space-y-5">
+          {/* Fluxo em 5 passos */}
+          <div className="border border-zinc-800 bg-zinc-900/40 p-5 space-y-4">
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
+                <BookOpen className="h-4 w-4 text-amber-400" />
+                Tutorial Passo a Passo — Do Zero ao Primeiro Anúncio no Ar
+              </h2>
+              <p className="text-xs text-zinc-400 mt-1">
+                Siga esta ordem para lançar campanhas pagas ou orgânicas integradas ao{" "}
+                <strong className="text-zinc-200">{projectName}</strong> sem precisar de deploy.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+              {[
+                {
+                  step: "01",
+                  title: "Landing Page",
+                  desc: "Crie ou ajuste a página de destino em /pages (ex.: /p/campanha-gp) com CTA claro para /invite ou #login.",
+                  actionLabel: "Abrir /pages",
+                  href: "/pages",
+                },
+                {
+                  step: "02",
+                  title: "Pixels",
+                  desc: "Cadastre Meta Pixel, GA4, Google Ads ou TikTok Pixel. Eles são injetados automaticamente via site-config.",
+                  actionLabel: "Configurar Pixels",
+                  onClick: () => setTab("pixels"),
+                },
+                {
+                  step: "03",
+                  title: "Links UTM",
+                  desc: "Gere a URL com utm_source, utm_medium, utm_campaign e utm_content para rastrear cada anúncio.",
+                  actionLabel: "Gerar UTM",
+                  onClick: () => setTab("utm"),
+                },
+                {
+                  step: "04",
+                  title: "Criativos A/B",
+                  desc: "Suba ou selecione artes da Galeria, escreva Headline + Copy + CTA e teste variantes A e B.",
+                  actionLabel: "Montar Criativos",
+                  onClick: () => setTab("creatives"),
+                },
+                {
+                  step: "05",
+                  title: "Campanha & KPIs",
+                  desc: "Registre orçamento, gasto, cliques e conversões para acompanhar CTR, CPC e CPA automaticamente.",
+                  actionLabel: "Nova Campanha",
+                  onClick: () => {
+                    setTab("campaigns");
+                    openNewCampaign();
+                  },
+                },
+              ].map((s) => (
+                <div
+                  key={s.step}
+                  className="border border-zinc-800 bg-zinc-950/70 p-3.5 flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-amber-400">
+                      PASSO {s.step}
+                    </span>
+                    <h3 className="text-xs font-bold text-zinc-100">{s.title}</h3>
+                    <p className="text-[11px] text-zinc-400 leading-relaxed">{s.desc}</p>
+                  </div>
+                  {s.href ? (
+                    <a
+                      href={s.href}
+                      className="text-[11px] font-semibold text-amber-300 hover:underline"
+                    >
+                      {s.actionLabel} →
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={s.onClick}
+                      className="text-left text-[11px] font-semibold text-amber-300 hover:underline cursor-pointer"
+                    >
+                      {s.actionLabel} →
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {/* Glossário de Métricas */}
+            <div className="border border-zinc-800 bg-zinc-900/40 p-5 space-y-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-300">
+                Glossário Rápido de Métricas (KPIs)
+              </h3>
+              <div className="space-y-2.5 text-xs">
+                {[
+                  {
+                    term: "CTR (Taxa de Cliques)",
+                    formula: "(Cliques ÷ Impressões) × 100",
+                    tip: "Mede se a imagem e a headline chamam atenção. Acima de 1,5% em redes sociais ou 4% no Google Search é um bom sinal.",
+                  },
+                  {
+                    term: "CPC (Custo por Clique)",
+                    formula: "Gasto ÷ Cliques",
+                    tip: "Quanto você paga por cada visita na Landing Page. Se subir muito, teste novos criativos (Variante B/C).",
+                  },
+                  {
+                    term: "CPA (Custo por Aquisição / Lead)",
+                    formula: "Gasto ÷ Conversões",
+                    tip: "Métrica mais importante: quanto custa cada cadastro/alistamento real.",
+                  },
+                  {
+                    term: "Parâmetros UTM",
+                    formula: "source · medium · campaign · content",
+                    tip: "Identificam no Google Analytics exatamente qual anúncio e qual criativo trouxe cada visitante.",
+                  },
+                ].map((m) => (
+                  <div key={m.term} className="border border-zinc-800 bg-zinc-950 p-3 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-zinc-100">{m.term}</span>
+                      <code className="text-[10px] text-amber-300">{m.formula}</code>
+                    </div>
+                    <p className="text-[11px] text-zinc-400">{m.tip}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Onde encontrar os IDs de Pixel + Checklist */}
+            <div className="space-y-5">
+              <div className="border border-zinc-800 bg-zinc-900/40 p-5 space-y-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-300">
+                  Onde encontrar os IDs dos Pixels
+                </h3>
+                <ul className="space-y-2 text-[11px] text-zinc-300">
+                  <li>
+                    <strong className="text-zinc-100">Meta Pixel (Instagram/Facebook):</strong>{" "}
+                    Gerenciador de Eventos → Fontes de Dados → Configurações → copie o{" "}
+                    <code className="text-amber-300">ID do conjunto de dados</code> (só números).
+                  </li>
+                  <li>
+                    <strong className="text-zinc-100">Google Analytics 4 (GA4):</strong>{" "}
+                    Administrador → Fluxos de Dados → Web → copie o{" "}
+                    <code className="text-amber-300">ID da métrica (G-...)</code>.
+                  </li>
+                  <li>
+                    <strong className="text-zinc-100">Google Ads:</strong> Ferramentas → Tag do
+                    Google → copie o código <code className="text-amber-300">AW-...</code>.
+                  </li>
+                  <li>
+                    <strong className="text-zinc-100">TikTok Pixel:</strong> TikTok Ads Manager →
+                    Ativos → Eventos → Eventos da Web → copie o ID do Pixel.
+                  </li>
+                </ul>
+              </div>
+
+              <div className="border border-emerald-500/30 bg-emerald-950/20 p-5 space-y-2.5">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
+                  Checklist Antes de Ligar o Orçamento
+                </h3>
+                {[
+                  "Landing Page testada no celular (Preview Mobile no /pages).",
+                  "Botão CTA principal funcionando e levando ao destino certo.",
+                  "Pixel salvo na aba Pixels & Tracking (injetado sem deploy).",
+                  "URL do anúncio montada com parâmetros UTM.",
+                  "Pelo menos 2 criativos (Variante A e B) prontos para comparar.",
+                ].map((item) => (
+                  <div key={item} className="flex items-start gap-2 text-[11px] text-zinc-200">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                    <span>{item}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       )}
