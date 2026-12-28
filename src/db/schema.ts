@@ -85,6 +85,20 @@ export const socialConnectionModeEnum = pgEnum("social_connection_mode", [
   "oauth_native",
 ]);
 
+export const museSlotEnum = pgEnum("muse_slot", [
+  "manha",
+  "tarde",
+  "noite",
+  "extra",
+]);
+
+export const musePautaStatusEnum = pgEnum("muse_pauta_status", [
+  "pauta",
+  "rascunho",
+  "publicada",
+  "descartada",
+]);
+
 export const projects = pgTable(
   "projects",
   {
@@ -380,6 +394,110 @@ export const socialConnections = pgTable(
   ]
 );
 
+export interface MuseQuoteItem {
+  text: string;
+  author?: string;
+  source_url?: string;
+}
+
+export interface MuseSourceItem {
+  title: string;
+  publisher?: string;
+  url: string;
+  published_at?: string;
+}
+
+export interface MuseSeoMetadata {
+  slug?: string;
+  meta_description?: string;
+  keywords?: string[];
+}
+
+export interface MuseImageCandidate {
+  page_url?: string;
+  image_url?: string;
+  credit?: string;
+  license_status?: "verificar" | "livre" | "licenciada";
+}
+
+export interface MuseImagesMetadata {
+  search_queries?: string[];
+  candidates?: MuseImageCandidate[];
+}
+
+export interface MuseSocialMetadata {
+  post?: string;
+  hashtags?: string[];
+}
+
+export const museImportBatches = pgTable(
+  "muse_import_batches",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    schemaVersion: integer("schema_version").notNull().default(1),
+    slot: museSlotEnum("slot").notNull(),
+    generatedAt: timestamp("generated_at", { withTimezone: true }).notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    rawPayload: jsonb("raw_payload").$type<Record<string, unknown>>().notNull(),
+    responseStatus: integer("response_status").notNull().default(201),
+    responseBody: jsonb("response_body").$type<Record<string, unknown>>().notNull(),
+    importedCount: integer("imported_count").notNull().default(0),
+    skippedCount: integer("skipped_count").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("muse_import_batches_idempotency_key_uidx").on(table.idempotencyKey),
+    index("muse_import_batches_slot_received_idx").on(table.slot, table.receivedAt),
+  ]
+);
+
+export const musePautas = pgTable(
+  "muse_pautas",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    batchId: uuid("batch_id")
+      .notNull()
+      .references(() => museImportBatches.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id").references(() => projects.id, {
+      onDelete: "set null",
+    }),
+    blogPostId: uuid("blog_post_id").references(() => blogPosts.id, {
+      onDelete: "set null",
+    }),
+    externalId: text("external_id").notNull(),
+    dedupeKey: text("dedupe_key").notNull(),
+    slot: museSlotEnum("slot").notNull(),
+    priority: integer("priority").notNull().default(1),
+    category: text("category").notNull().default("geral"),
+    status: musePautaStatusEnum("status").notNull().default("pauta"),
+    title: text("title").notNull(),
+    titleSuggestions: jsonb("title_suggestions").$type<string[]>().notNull().default([]),
+    angle: text("angle").notNull().default(""),
+    summary: text("summary").notNull().default(""),
+    whyNow: text("why_now").notNull().default(""),
+    facts: jsonb("facts").$type<string[]>().notNull().default([]),
+    quotes: jsonb("quotes").$type<MuseQuoteItem[]>().notNull().default([]),
+    sources: jsonb("sources").$type<MuseSourceItem[]>().notNull().default([]),
+    seo: jsonb("seo").$type<MuseSeoMetadata>().notNull().default({}),
+    outline: jsonb("outline").$type<string[]>().notNull().default([]),
+    draftMarkdown: text("draft_markdown").notNull().default(""),
+    images: jsonb("images").$type<MuseImagesMetadata>().notNull().default({}),
+    social: jsonb("social").$type<MuseSocialMetadata>().notNull().default({}),
+    rawPayload: jsonb("raw_payload").$type<Record<string, unknown>>().notNull(),
+    generatedAt: timestamp("generated_at", { withTimezone: true }).notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("muse_pautas_external_id_uidx").on(table.externalId),
+    index("muse_pautas_dedupe_key_created_idx").on(table.dedupeKey, table.createdAt),
+    index("muse_pautas_slot_created_idx").on(table.slot, table.createdAt),
+    index("muse_pautas_status_created_idx").on(table.status, table.createdAt),
+  ]
+);
+
 export type Project = typeof projects.$inferSelect;
 export type NewProject = typeof projects.$inferInsert;
 export type ApiKey = typeof apiKeys.$inferSelect;
@@ -402,3 +520,7 @@ export type WorkAgendaEntry = typeof workAgendaEntries.$inferSelect;
 export type NewWorkAgendaEntry = typeof workAgendaEntries.$inferInsert;
 export type SocialConnection = typeof socialConnections.$inferSelect;
 export type NewSocialConnection = typeof socialConnections.$inferInsert;
+export type MuseImportBatch = typeof museImportBatches.$inferSelect;
+export type NewMuseImportBatch = typeof museImportBatches.$inferInsert;
+export type MusePauta = typeof musePautas.$inferSelect;
+export type NewMusePauta = typeof musePautas.$inferInsert;

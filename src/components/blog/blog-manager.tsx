@@ -862,6 +862,11 @@ export function BlogManager({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <StatusBadge status={post.status} />
+                          {post.sourceType === "muse" && (
+                            <span className="border border-indigo-500/40 bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-300 whitespace-nowrap">
+                              Muse
+                            </span>
+                          )}
                           <span className="border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-zinc-300 whitespace-nowrap">
                             {post.category}
                           </span>

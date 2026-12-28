@@ -76,6 +76,7 @@ const projectNavGroups: NavGroup[] = [
     title: "Fluxo de Conteúdo",
     items: [
       { href: "/blog", label: "Blog & CMS", icon: FileText, moduleId: "blog" },
+      { href: "/pautas", label: "Pautas Muse", icon: Bot, moduleId: "blog" },
       {
         href: "/daily-layout",
         label: "Diagramação Daily",
