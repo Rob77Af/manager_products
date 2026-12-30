@@ -1,6 +1,6 @@
-import { desc } from "drizzle-orm";
+import { asc, desc } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { musePautas } from "@/db/schema";
+import { museAuthors, musePautas } from "@/db/schema";
 import { getActiveProjectContext } from "@/lib/active-project";
 import { PautasManager } from "@/components/pautas/pautas-manager";
 
@@ -16,14 +16,21 @@ export default async function PautasPage() {
   }
 
   const db = getDb();
-  const [{ activeProject }, pautas] = await Promise.all([
+  const [{ activeProject }, pautas, authors] = await Promise.all([
     getActiveProjectContext(),
     db
       .select()
       .from(musePautas)
       .orderBy(desc(musePautas.generatedAt), desc(musePautas.createdAt))
       .limit(200),
+    db.select().from(museAuthors).orderBy(asc(museAuthors.slug)),
   ]);
 
-  return <PautasManager initialPautas={pautas} activeProject={activeProject} />;
+  return (
+    <PautasManager
+      initialPautas={pautas}
+      initialAuthors={authors}
+      activeProject={activeProject}
+    />
+  );
 }

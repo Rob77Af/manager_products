@@ -28,12 +28,14 @@ MUSE_DEFAULT_PROJECT_SLUG=""
 MUSE_ADMIN_BASE_URL=""
 ```
 
-3. Aplique a migration no PostgreSQL:
+3. Aplique as migrations e o seed idempotente dos autores virtuais no PostgreSQL:
 
 ```bash
 npm run db:push
-# ou via SQL direto:
+npm run db:seed:muse-authors
+# ou via SQL direto (já inclui seed idempotente com ON CONFLICT DO NOTHING):
 psql "$DATABASE_URL" -f drizzle/0001_muse_pautas.sql
+psql "$DATABASE_URL" -f drizzle/0002_muse_authors.sql
 ```
 
 ---

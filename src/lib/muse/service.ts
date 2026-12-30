@@ -1,5 +1,13 @@
 import { randomUUID } from "crypto";
+import {
+  MUSE_INITIAL_AUTHORS,
+  toAuthorContextItem,
+  type MuseAuthorContextItem,
+  type MuseAuthorRecord,
+  type MuseAuthorSeedInput,
+} from "./authors";
 import type {
+  MuseArticleType,
   MuseImportBatchInput,
   MusePatchPautaInput,
   MusePautaInput,
@@ -14,10 +22,20 @@ export interface MuseImportedItemResult {
   id: string;
   admin_url: string;
   status: "pauta";
+  article_type: MuseArticleType;
+  author_slug?: string | null;
+  coauthor_slugs?: string[];
 }
 
 export interface MuseSkippedItemResult {
   external_id: string;
+  reason: string;
+}
+
+export interface MuseImportWarning {
+  external_id: string;
+  field: "author" | "coauthors";
+  slug: string;
   reason: string;
 }
 
@@ -27,6 +45,7 @@ export interface MuseImportResponseBody {
   skipped_duplicates: number;
   pautas: MuseImportedItemResult[];
   skipped: MuseSkippedItemResult[];
+  warnings: MuseImportWarning[];
 }
 
 export interface MuseImportResult {
@@ -40,8 +59,30 @@ export interface MuseRecentPautaSummary {
   title: string;
   dedupe_key: string;
   status: MusePautaStatus;
+  article_type: MuseArticleType;
   created_at: string;
   source_urls: string[];
+}
+
+export interface MuseSeedAuthorsResult {
+  inserted: number;
+  existing: number;
+  total: number;
+}
+
+export interface MuseEditorialContextBody {
+  ok: true;
+  project: { slug: string; name: string } | null;
+  categories: string[];
+  tags: string[];
+  authors: MuseAuthorContextItem[];
+  recent_published_posts: Array<{
+    title: string;
+    slug: string;
+    category: string;
+    url: string;
+    published_at: string;
+  }>;
 }
 
 export interface MuseStoredPauta {
@@ -52,6 +93,14 @@ export interface MuseStoredPauta {
   priority: number;
   category: string;
   status: MusePautaStatus;
+  articleType: MuseArticleType;
+  authorId: string | null;
+  authorSlug: string | null;
+  coauthorIds: string[];
+  coauthorSlugs: string[];
+  primarySource: MusePautaInput["primary_source"] | null;
+  disclosure: string;
+  editorialNotes: string;
   title: string;
   titleSuggestions: string[];
   angle: string;
@@ -103,6 +152,8 @@ export interface MuseRepository {
     patch: MusePatchPautaInput,
     now?: Date
   ): Promise<MusePatchOutcome>;
+  seedAuthors(authors?: readonly MuseAuthorSeedInput[]): Promise<MuseSeedAuthorsResult>;
+  listActiveAuthors(): Promise<MuseAuthorContextItem[]>;
 }
 
 export function buildPautaAdminUrl(adminBaseUrl: string, id: string): string {
@@ -122,6 +173,85 @@ export function extractRawPautaPayload(
   return fallback as unknown as Record<string, unknown>;
 }
 
+export function normalizeAuthorSlug(slug: string): string {
+  return slug.trim().toLowerCase();
+}
+
+export function resolveItemAuthors<
+  TAuthor extends { id: string; slug: string; isActive: boolean; defaultDisclosure: string }
+>(
+  item: MusePautaInput,
+  authorsBySlug: Map<string, TAuthor>
+): {
+  authorId: string | null;
+  authorSlug: string | null;
+  coauthorIds: string[];
+  coauthorSlugs: string[];
+  disclosure: string;
+  warnings: MuseImportWarning[];
+} {
+  const warnings: MuseImportWarning[] = [];
+  let authorId: string | null = null;
+  let authorSlug: string | null = null;
+  let primaryAuthor: TAuthor | null = null;
+
+  if (item.author?.slug) {
+    const cleanSlug = normalizeAuthorSlug(item.author.slug);
+    const found = authorsBySlug.get(cleanSlug);
+    if (found && found.isActive) {
+      authorId = found.id;
+      authorSlug = found.slug;
+      primaryAuthor = found;
+    } else {
+      warnings.push({
+        external_id: item.external_id,
+        field: "author",
+        slug: item.author.slug,
+        reason: found
+          ? `Autor inativo ignorado: ${item.author.slug}`
+          : `Autor desconhecido ignorado: ${item.author.slug}`,
+      });
+    }
+  }
+
+  const coauthorIds: string[] = [];
+  const coauthorSlugs: string[] = [];
+  const seenCoauthorIds = new Set<string>(authorId ? [authorId] : []);
+
+  for (const coRef of item.coauthors ?? []) {
+    const cleanSlug = normalizeAuthorSlug(coRef.slug);
+    const found = authorsBySlug.get(cleanSlug);
+    if (found && found.isActive) {
+      if (!seenCoauthorIds.has(found.id)) {
+        seenCoauthorIds.add(found.id);
+        coauthorIds.push(found.id);
+        coauthorSlugs.push(found.slug);
+      }
+    } else {
+      warnings.push({
+        external_id: item.external_id,
+        field: "coauthors",
+        slug: coRef.slug,
+        reason: found
+          ? `Coautor inativo ignorado: ${coRef.slug}`
+          : `Coautor desconhecido ignorado: ${coRef.slug}`,
+      });
+    }
+  }
+
+  const explicitDisclosure = item.disclosure?.trim() ?? "";
+  const disclosure = explicitDisclosure || primaryAuthor?.defaultDisclosure || "";
+
+  return {
+    authorId,
+    authorSlug,
+    coauthorIds,
+    coauthorSlugs,
+    disclosure,
+    warnings,
+  };
+}
+
 /**
  * In-memory implementation of MuseRepository for fast, deterministic unit &
  * integration tests without requiring a live PostgreSQL instance.
@@ -129,14 +259,17 @@ export function extractRawPautaPayload(
 export function createInMemoryMuseRepository(): MuseRepository & {
   _batches: Map<string, MuseImportResponseBody>;
   _pautas: Map<string, MuseStoredPauta>;
+  _authors: Map<string, MuseAuthorRecord>;
   setPautaStatus(externalId: string, status: MusePautaStatus): void;
 } {
   const batches = new Map<string, MuseImportResponseBody>();
   const pautas = new Map<string, MuseStoredPauta>();
+  const authors = new Map<string, MuseAuthorRecord>();
 
   return {
     _batches: batches,
     _pautas: pautas,
+    _authors: authors,
 
     setPautaStatus(externalId: string, status: MusePautaStatus) {
       const item = pautas.get(externalId);
@@ -144,6 +277,41 @@ export function createInMemoryMuseRepository(): MuseRepository & {
         item.status = status;
         item.updatedAt = new Date();
       }
+    },
+
+    async seedAuthors(seedList = MUSE_INITIAL_AUTHORS): Promise<MuseSeedAuthorsResult> {
+      let inserted = 0;
+      let existing = 0;
+      const now = new Date();
+
+      for (const item of seedList) {
+        const key = normalizeAuthorSlug(item.slug);
+        if (authors.has(key)) {
+          existing += 1;
+          continue;
+        }
+        authors.set(key, {
+          ...item,
+          slug: key,
+          id: randomUUID(),
+          createdAt: now,
+          updatedAt: now,
+        });
+        inserted += 1;
+      }
+
+      return {
+        inserted,
+        existing,
+        total: authors.size,
+      };
+    },
+
+    async listActiveAuthors(): Promise<MuseAuthorContextItem[]> {
+      return Array.from(authors.values())
+        .filter((a) => a.isActive)
+        .sort((a, b) => a.slug.localeCompare(b.slug))
+        .map((a) => toAuthorContextItem(a));
     },
 
     async importBatch({ idempotencyKey, batch, rawPayload, adminBaseUrl, now = new Date() }) {
@@ -172,6 +340,7 @@ export function createInMemoryMuseRepository(): MuseRepository & {
 
       const imported: MuseImportedItemResult[] = [];
       const skipped: MuseSkippedItemResult[] = [];
+      const warnings: MuseImportWarning[] = [];
       const staged: MuseStoredPauta[] = [];
       const generatedAt = new Date(batch.generated_at);
 
@@ -194,8 +363,14 @@ export function createInMemoryMuseRepository(): MuseRepository & {
         existingExternalIds.add(item.external_id);
         existingDedupeKeys.add(item.dedupe_key);
 
+        const resolvedAuthors = resolveItemAuthors(item, authors);
+        if (resolvedAuthors.warnings.length > 0) {
+          warnings.push(...resolvedAuthors.warnings);
+        }
+
         const id = randomUUID();
         const title = item.title_suggestions[0] ?? item.external_id;
+        const articleType = item.article_type ?? "pauta";
 
         staged.push({
           id,
@@ -205,6 +380,14 @@ export function createInMemoryMuseRepository(): MuseRepository & {
           priority: item.priority,
           category: item.category,
           status: "pauta", // SEMPRE forçado para pauta/rascunho
+          articleType,
+          authorId: resolvedAuthors.authorId,
+          authorSlug: resolvedAuthors.authorSlug,
+          coauthorIds: resolvedAuthors.coauthorIds,
+          coauthorSlugs: resolvedAuthors.coauthorSlugs,
+          primarySource: item.primary_source ?? null,
+          disclosure: resolvedAuthors.disclosure,
+          editorialNotes: item.editorial_notes ?? "",
           title,
           titleSuggestions: item.title_suggestions,
           angle: item.angle,
@@ -230,6 +413,11 @@ export function createInMemoryMuseRepository(): MuseRepository & {
           id,
           admin_url: buildPautaAdminUrl(adminBaseUrl, id),
           status: "pauta",
+          article_type: articleType,
+          ...(resolvedAuthors.authorSlug ? { author_slug: resolvedAuthors.authorSlug } : {}),
+          ...(resolvedAuthors.coauthorSlugs.length > 0
+            ? { coauthor_slugs: resolvedAuthors.coauthorSlugs }
+            : {}),
         });
       });
 
@@ -239,6 +427,7 @@ export function createInMemoryMuseRepository(): MuseRepository & {
         skipped_duplicates: skipped.length,
         pautas: imported,
         skipped,
+        warnings,
       };
 
       // Commit atomically in memory
@@ -264,6 +453,7 @@ export function createInMemoryMuseRepository(): MuseRepository & {
           title: p.title,
           dedupe_key: p.dedupeKey,
           status: p.status,
+          article_type: p.articleType,
           created_at: p.createdAt.toISOString(),
           source_urls: p.sources.map((s) => s.url),
         }));
@@ -299,6 +489,10 @@ export function createInMemoryMuseRepository(): MuseRepository & {
       if (patch.draft_markdown !== undefined) existing.draftMarkdown = patch.draft_markdown;
       if (patch.images !== undefined) existing.images = patch.images;
       if (patch.social !== undefined) existing.social = patch.social;
+      if (patch.article_type !== undefined) existing.articleType = patch.article_type;
+      if (patch.primary_source !== undefined) existing.primarySource = patch.primary_source;
+      if (patch.disclosure !== undefined) existing.disclosure = patch.disclosure;
+      if (patch.editorial_notes !== undefined) existing.editorialNotes = patch.editorial_notes;
       existing.updatedAt = now;
 
       return {

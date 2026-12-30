@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { auditLogs, blogPosts, musePautas } from "@/db/schema";
+import { auditLogs, blogPosts, museAuthors, musePautas } from "@/db/schema";
+import { seedMuseAuthorsInDb } from "@/lib/muse/repository";
 import { MUSE_PAUTA_STATUSES } from "@/lib/muse/schemas";
 
 function slugify(input: string): string {
@@ -121,8 +122,11 @@ export async function promoteMusePautaToBlogDraftAction(
     );
   }
 
-  const contentMd =
+  const contentBase =
     pauta.draftMarkdown.trim() || fallbackMarkdownParts.join("\n\n").trim();
+  const contentMd = pauta.disclosure?.trim()
+    ? `${contentBase}\n\n---\n\n*${pauta.disclosure.trim()}*`
+    : contentBase;
 
   const keywords = Array.isArray(pauta.seo?.keywords) ? pauta.seo.keywords : [];
   const sources = Array.isArray(pauta.sources)
@@ -131,6 +135,30 @@ export async function promoteMusePautaToBlogDraftAction(
         url: s.url,
       }))
     : [];
+
+  if (
+    pauta.primarySource?.url &&
+    !sources.some((s) => s.url === pauta.primarySource?.url)
+  ) {
+    sources.unshift({
+      label: pauta.primarySource.publisher
+        ? `Fonte primária (${pauta.primarySource.publisher})`
+        : "Fonte primária",
+      url: pauta.primarySource.url,
+    });
+  }
+
+  let resolvedAuthorName = "Muse (Rascunho)";
+  if (pauta.authorId) {
+    const [primaryAuthor] = await db
+      .select({ byline: museAuthors.byline })
+      .from(museAuthors)
+      .where(eq(museAuthors.id, pauta.authorId))
+      .limit(1);
+    if (primaryAuthor?.byline) {
+      resolvedAuthorName = primaryAuthor.byline;
+    }
+  }
 
   const now = new Date();
   const [createdPost] = await db
@@ -146,7 +174,7 @@ export async function promoteMusePautaToBlogDraftAction(
       secondaryKeywords: keywords.slice(1, 10),
       category: pauta.category || "Editorial",
       coverImageUrl: "",
-      authorName: "Muse (Rascunho)",
+      authorName: resolvedAuthorName,
       status: "draft", // NUNCA publica automaticamente
       sourceType: "muse",
       sourceClipping: pauta.externalId,
@@ -197,4 +225,71 @@ export async function promoteMusePautaToBlogDraftAction(
     blogPostId: createdPost.id,
     alreadyExists: false,
   };
+}
+
+const MAX_AVATAR_CHARS = 950_000;
+
+function isValidAvatarValue(val: string): boolean {
+  if (!val) return true; // permite limpar avatar
+  if (/^https?:\/\/\S+$/i.test(val)) return true;
+  if (/^\/[^\s]+$/.test(val)) return true;
+  if (/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(val)) return true;
+  return false;
+}
+
+const updateAuthorSchema = z.object({
+  id: z.string().uuid(),
+  avatarUrl: z.string().trim().max(MAX_AVATAR_CHARS).optional(),
+  isActive: z.boolean().optional(),
+  defaultDisclosure: z.string().trim().max(2000).optional(),
+});
+
+export async function seedMuseAuthorsAction() {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+  const result = await seedMuseAuthorsInDb();
+  revalidatePath("/pautas");
+  return { ok: true as const, ...result };
+}
+
+export async function updateMuseAuthorAction(input: z.infer<typeof updateAuthorSchema>) {
+  if (!isDatabaseConfigured()) {
+    return { ok: false as const, error: "DATABASE_URL não configurada." };
+  }
+
+  const parsed = updateAuthorSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false as const, error: "Dados inválidos para atualizar autor." };
+  }
+
+  if (parsed.data.avatarUrl !== undefined && !isValidAvatarValue(parsed.data.avatarUrl)) {
+    return {
+      ok: false as const,
+      error: "Avatar inválido. Use URL https://..., /... ou upload JPG/PNG/WEBP (até 950KB).",
+    };
+  }
+
+  const db = getDb();
+  const updateSet: Partial<typeof museAuthors.$inferInsert> = {
+    updatedAt: new Date(),
+  };
+  if (parsed.data.avatarUrl !== undefined) updateSet.avatarUrl = parsed.data.avatarUrl;
+  if (parsed.data.isActive !== undefined) updateSet.isActive = parsed.data.isActive;
+  if (parsed.data.defaultDisclosure !== undefined) {
+    updateSet.defaultDisclosure = parsed.data.defaultDisclosure;
+  }
+
+  const [updated] = await db
+    .update(museAuthors)
+    .set(updateSet)
+    .where(eq(museAuthors.id, parsed.data.id))
+    .returning();
+
+  if (!updated) {
+    return { ok: false as const, error: "Autor não encontrado." };
+  }
+
+  revalidatePath("/pautas");
+  return { ok: true as const, author: updated };
 }

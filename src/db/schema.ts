@@ -99,6 +99,11 @@ export const musePautaStatusEnum = pgEnum("muse_pauta_status", [
   "descartada",
 ]);
 
+export const museArticleTypeEnum = pgEnum("muse_article_type", [
+  "pauta",
+  "materia_propria",
+]);
+
 export const projects = pgTable(
   "projects",
   {
@@ -430,6 +435,39 @@ export interface MuseSocialMetadata {
   hashtags?: string[];
 }
 
+export interface MusePrimarySource {
+  publisher?: string;
+  url: string;
+  published_at?: string;
+}
+
+export const museAuthors = pgTable(
+  "muse_authors",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    slug: text("slug").notNull(),
+    byline: text("byline").notNull(),
+    name: text("name").notNull(),
+    role: text("role").notNull(),
+    region: text("region").notNull().default(""),
+    avatarUrl: text("avatar_url").notNull().default(""),
+    bio: text("bio").notNull().default(""),
+    voiceGuide: jsonb("voice_guide")
+      .$type<Record<string, unknown> | string>()
+      .notNull()
+      .default({}),
+    beats: jsonb("beats").$type<string[]>().notNull().default([]),
+    isActive: boolean("is_active").notNull().default(true),
+    defaultDisclosure: text("default_disclosure").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("muse_authors_slug_uidx").on(table.slug),
+    index("muse_authors_active_idx").on(table.isActive),
+  ]
+);
+
 export const museImportBatches = pgTable(
   "muse_import_batches",
   {
@@ -471,6 +509,14 @@ export const musePautas = pgTable(
     priority: integer("priority").notNull().default(1),
     category: text("category").notNull().default("geral"),
     status: musePautaStatusEnum("status").notNull().default("pauta"),
+    articleType: museArticleTypeEnum("article_type").notNull().default("pauta"),
+    authorId: uuid("author_id").references(() => museAuthors.id, {
+      onDelete: "set null",
+    }),
+    coauthorIds: jsonb("coauthor_ids").$type<string[]>().notNull().default([]),
+    primarySource: jsonb("primary_source").$type<MusePrimarySource | null>(),
+    disclosure: text("disclosure").notNull().default(""),
+    editorialNotes: text("editorial_notes").notNull().default(""),
     title: text("title").notNull(),
     titleSuggestions: jsonb("title_suggestions").$type<string[]>().notNull().default([]),
     angle: text("angle").notNull().default(""),
@@ -495,6 +541,8 @@ export const musePautas = pgTable(
     index("muse_pautas_dedupe_key_created_idx").on(table.dedupeKey, table.createdAt),
     index("muse_pautas_slot_created_idx").on(table.slot, table.createdAt),
     index("muse_pautas_status_created_idx").on(table.status, table.createdAt),
+    index("muse_pautas_author_idx").on(table.authorId),
+    index("muse_pautas_article_type_idx").on(table.articleType, table.createdAt),
   ]
 );
 
@@ -522,5 +570,7 @@ export type SocialConnection = typeof socialConnections.$inferSelect;
 export type NewSocialConnection = typeof socialConnections.$inferInsert;
 export type MuseImportBatch = typeof museImportBatches.$inferSelect;
 export type NewMuseImportBatch = typeof museImportBatches.$inferInsert;
+export type MuseAuthor = typeof museAuthors.$inferSelect;
+export type NewMuseAuthor = typeof museAuthors.$inferInsert;
 export type MusePauta = typeof musePautas.$inferSelect;
 export type NewMusePauta = typeof musePautas.$inferInsert;

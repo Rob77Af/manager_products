@@ -12,7 +12,7 @@ import {
   museImportBatchSchema,
   musePatchPautaSchema,
 } from "./schemas";
-import type { MuseRepository } from "./service";
+import type { MuseEditorialContextBody, MuseRepository } from "./service";
 
 type HandlerAuthOptions = Pick<AuthenticateMuseOptions, "lookupApiKey" | "touchLastUsed">;
 
@@ -238,5 +238,26 @@ export async function handleMusePatchPauta(
   } catch (err) {
     console.error("[muse/patch] Erro ao atualizar pauta:", err);
     return museErrorJson(500, "Erro interno ao atualizar pauta.");
+  }
+}
+
+export async function handleMuseContexto(
+  request: NextRequest,
+  loadContext: (projectSlug?: string | null) => Promise<MuseEditorialContextBody>,
+  authOptions: HandlerAuthOptions = {}
+): Promise<NextResponse> {
+  const auth = await authenticateMuseRequest(request, {
+    ...authOptions,
+    requiredScope: "read",
+  });
+  if (!auth.ok) return auth.response;
+
+  try {
+    const projectSlug = request.nextUrl.searchParams.get("project") ?? auth.projectSlug;
+    const context = await loadContext(projectSlug);
+    return NextResponse.json(context, { status: 200 });
+  } catch (err) {
+    console.error("[muse/contexto] Erro ao consultar contexto editorial:", err);
+    return museErrorJson(500, "Erro interno ao consultar contexto do blog.");
   }
 }

@@ -9,12 +9,18 @@ import {
   FilePlus2,
   Filter,
   Inbox,
+  Newspaper,
   Search,
+  ShieldAlert,
+  Upload,
+  Users,
   X,
 } from "lucide-react";
-import type { MusePauta, Project } from "@/db/schema";
+import type { MuseAuthor, MusePauta, Project } from "@/db/schema";
 import {
   promoteMusePautaToBlogDraftAction,
+  seedMuseAuthorsAction,
+  updateMuseAuthorAction,
   updateMusePautaStatusAction,
 } from "@/app/actions/muse-pautas";
 import { PageHeader } from "@/components/ui/page-header";
@@ -22,6 +28,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 
 interface PautasManagerProps {
   initialPautas: MusePauta[];
+  initialAuthors?: MuseAuthor[];
   activeProject: Project | null;
 }
 
@@ -79,30 +86,51 @@ function formatDateTime(value: Date | string): string {
   return DATETIME_FORMATTER.format(date);
 }
 
-export function PautasManager({ initialPautas, activeProject }: PautasManagerProps) {
+export function PautasManager({
+  initialPautas,
+  initialAuthors = [],
+  activeProject,
+}: PautasManagerProps) {
   const router = useRouter();
   const [slotFilter, setSlotFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [articleTypeFilter, setArticleTypeFilter] = useState<string>("all");
   const [dateFilter, setDateFilter] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [showAuthorsPanel, setShowAuthorsPanel] = useState<boolean>(false);
+  const [avatarDrafts, setAvatarDrafts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(initialAuthors.map((a) => [a.id, a.avatarUrl ?? ""]))
+  );
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  const authorsById = useMemo(
+    () => new Map(initialAuthors.map((a) => [a.id, a])),
+    [initialAuthors]
+  );
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return initialPautas.filter((p) => {
       if (slotFilter !== "all" && p.slot !== slotFilter) return false;
       if (statusFilter !== "all" && p.status !== statusFilter) return false;
+      if (articleTypeFilter !== "all" && (p.articleType ?? "pauta") !== articleTypeFilter) {
+        return false;
+      }
       if (dateFilter && toSaoPauloDateKey(p.generatedAt) !== dateFilter) return false;
       if (q) {
+        const primaryAuthor = p.authorId ? authorsById.get(p.authorId) : null;
         const hay = [
           p.title,
           p.externalId,
           p.category,
           p.angle,
           p.summary,
+          primaryAuthor?.byline ?? "",
+          primaryAuthor?.name ?? "",
+          primaryAuthor?.slug ?? "",
         ]
           .join(" ")
           .toLowerCase();
@@ -110,7 +138,95 @@ export function PautasManager({ initialPautas, activeProject }: PautasManagerPro
       }
       return true;
     });
-  }, [initialPautas, slotFilter, statusFilter, dateFilter, searchQuery]);
+  }, [
+    initialPautas,
+    slotFilter,
+    statusFilter,
+    articleTypeFilter,
+    dateFilter,
+    searchQuery,
+    authorsById,
+  ]);
+
+  function handleSeedAuthors() {
+    setError(null);
+    setFeedback(null);
+    setBusyId("seed-authors");
+    startTransition(async () => {
+      try {
+        const res = await seedMuseAuthorsAction();
+        if (!res.ok) {
+          setError(res.error);
+        } else {
+          setFeedback(
+            `Seed de autores concluído: ${res.inserted} inserido(s), ${res.existing} já existente(s).`
+          );
+          router.refresh();
+        }
+      } finally {
+        setBusyId(null);
+      }
+    });
+  }
+
+  function handleSaveAuthorAvatar(authorId: string, nextUrl: string) {
+    setError(null);
+    setFeedback(null);
+    setBusyId(authorId);
+    startTransition(async () => {
+      try {
+        const res = await updateMuseAuthorAction({ id: authorId, avatarUrl: nextUrl });
+        if (!res.ok) {
+          setError(res.error);
+        } else {
+          setFeedback(`Avatar de ${res.author.byline} atualizado.`);
+          router.refresh();
+        }
+      } finally {
+        setBusyId(null);
+      }
+    });
+  }
+
+  function handleToggleAuthorActive(author: MuseAuthor) {
+    setError(null);
+    setFeedback(null);
+    setBusyId(author.id);
+    startTransition(async () => {
+      try {
+        const res = await updateMuseAuthorAction({
+          id: author.id,
+          isActive: !author.isActive,
+        });
+        if (!res.ok) {
+          setError(res.error);
+        } else {
+          setFeedback(
+            `${res.author.byline} marcado como ${res.author.isActive ? "ativo" : "inativo"}.`
+          );
+          router.refresh();
+        }
+      } finally {
+        setBusyId(null);
+      }
+    });
+  }
+
+  function handleAvatarFilePick(authorId: string, file: File | null) {
+    if (!file) return;
+    if (file.size > 700_000) {
+      setError("Arquivo de avatar muito grande (máximo ~700KB). Comprima antes de enviar.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!dataUrl) return;
+      setAvatarDrafts((prev) => ({ ...prev, [authorId]: dataUrl }));
+      handleSaveAuthorAvatar(authorId, dataUrl);
+    };
+    reader.readAsDataURL(file);
+  }
 
   function handleStatusChange(
     id: string,
@@ -176,12 +292,157 @@ export function PautasManager({ initialPautas, activeProject }: PautasManagerPro
             : undefined
         }
         actions={
-          <span className="inline-flex items-center gap-1 border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-indigo-300">
-            <Bot className="h-3.5 w-3.5" />
-            Origem: Muse
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAuthorsPanel((v) => !v)}
+              className="inline-flex items-center gap-1.5 border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-200 hover:border-amber-400/50 hover:text-amber-300 cursor-pointer"
+            >
+              <Users className="h-3.5 w-3.5" />
+              Autores Virtuais ({initialAuthors.filter((a) => a.isActive).length})
+            </button>
+            <span className="inline-flex items-center gap-1 border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-indigo-300">
+              <Bot className="h-3.5 w-3.5" />
+              Origem: Muse
+            </span>
+          </div>
         }
       />
+
+      {showAuthorsPanel && (
+        <section className="border border-zinc-800 bg-zinc-900/60 p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
+            <div>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
+                Autores Virtuais (BOTs) · Strategic Daily
+              </h2>
+              <p className="text-[11px] text-zinc-400">
+                Autores ativos são expostos em GET /api/muse/contexto e vinculados via author.slug no import.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isPending && busyId === "seed-authors"}
+              onClick={handleSeedAuthors}
+              className="border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold uppercase text-amber-300 hover:bg-amber-500/20 disabled:opacity-50 cursor-pointer"
+            >
+              Popular Seed Idempotente
+            </button>
+          </div>
+
+          {initialAuthors.length === 0 ? (
+            <p className="text-xs text-zinc-400">
+              Nenhum autor virtual cadastrado. Clique em &ldquo;Popular Seed Idempotente&rdquo; ou rode{" "}
+              <code className="font-mono text-zinc-200">npm run db:seed:muse-authors</code>.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+              {initialAuthors.map((author) => {
+                const draftUrl = avatarDrafts[author.id] ?? author.avatarUrl ?? "";
+                const isBusy = isPending && busyId === author.id;
+                return (
+                  <div
+                    key={author.id}
+                    className="border border-zinc-800 bg-zinc-950 p-3 space-y-2.5 flex flex-col justify-between"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {author.avatarUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={author.avatarUrl}
+                              alt={author.name}
+                              className="h-10 w-10 rounded-full object-cover border border-zinc-700 shrink-0"
+                            />
+                          ) : (
+                            <div className="h-10 w-10 rounded-full bg-zinc-900 border border-zinc-700 flex items-center justify-center text-zinc-400 shrink-0">
+                              <Bot className="h-4 w-4" />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-zinc-100 truncate">
+                              {author.byline}
+                            </p>
+                            <p className="text-[11px] text-zinc-400 truncate">{author.name}</p>
+                            <p className="text-[10px] font-mono text-zinc-500">{author.slug}</p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleToggleAuthorActive(author)}
+                          className={`border px-1.5 py-0.5 text-[10px] font-semibold uppercase cursor-pointer ${
+                            author.isActive
+                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                              : "border-zinc-700 bg-zinc-900 text-zinc-500"
+                          }`}
+                        >
+                          {author.isActive ? "Ativo" : "Inativo"}
+                        </button>
+                      </div>
+
+                      <p className="text-[11px] text-zinc-300">{author.role}</p>
+                      <p className="text-[10px] text-zinc-500">{author.region}</p>
+
+                      {Array.isArray(author.beats) && author.beats.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {author.beats.map((b) => (
+                            <span
+                              key={b}
+                              className="border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[10px] text-zinc-400"
+                            >
+                              {b}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pt-2 border-t border-zinc-800/80 space-y-1.5">
+                      <label className="block text-[10px] uppercase tracking-wider text-zinc-500">
+                        Avatar (URL ou Upload PNG/JPG/WEBP)
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={draftUrl}
+                          onChange={(e) =>
+                            setAvatarDrafts((prev) => ({ ...prev, [author.id]: e.target.value }))
+                          }
+                          placeholder="https://... ou /avatars/..."
+                          className="flex-1 min-w-0 border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200"
+                        />
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleSaveAuthorAvatar(author.id, draftUrl)}
+                          className="border border-zinc-700 bg-zinc-800 px-2 py-1 text-[10px] font-semibold uppercase text-zinc-200 hover:bg-zinc-700 cursor-pointer shrink-0"
+                        >
+                          Salvar
+                        </button>
+                      </div>
+                      <label className="inline-flex items-center gap-1.5 text-[10px] text-indigo-300 hover:text-indigo-200 cursor-pointer">
+                        <Upload className="h-3 w-3" />
+                        <span>Subir arquivo de imagem (até 700KB)</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="hidden"
+                          onChange={(e) =>
+                            handleAvatarFilePick(author.id, e.target.files?.[0] ?? null)
+                          }
+                        />
+                      </label>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {error && (
         <div className="border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
@@ -238,6 +499,17 @@ export function PautasManager({ initialPautas, activeProject }: PautasManagerPro
           <option value="descartada">Descartada</option>
         </select>
 
+        <select
+          value={articleTypeFilter}
+          onChange={(e) => setArticleTypeFilter(e.target.value)}
+          aria-label="Filtrar por tipo de matéria"
+          className="border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200"
+        >
+          <option value="all">Todos os tipos</option>
+          <option value="pauta">Pauta</option>
+          <option value="materia_propria">Matéria Própria</option>
+        </select>
+
         <div className="relative flex-1 min-w-[200px]">
           <Search className="h-3.5 w-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
           <input
@@ -259,13 +531,18 @@ export function PautasManager({ initialPautas, activeProject }: PautasManagerPro
           )}
         </div>
 
-        {(dateFilter || slotFilter !== "all" || statusFilter !== "all" || searchQuery) && (
+        {(dateFilter ||
+          slotFilter !== "all" ||
+          statusFilter !== "all" ||
+          articleTypeFilter !== "all" ||
+          searchQuery) && (
           <button
             type="button"
             onClick={() => {
               setDateFilter("");
               setSlotFilter("all");
               setStatusFilter("all");
+              setArticleTypeFilter("all");
               setSearchQuery("");
             }}
             className="text-xs text-zinc-400 hover:text-zinc-100 underline cursor-pointer"
@@ -291,6 +568,10 @@ export function PautasManager({ initialPautas, activeProject }: PautasManagerPro
           {filtered.map((pauta) => {
             const st = STATUS_STYLES[pauta.status] ?? STATUS_STYLES.pauta;
             const sources = Array.isArray(pauta.sources) ? pauta.sources : [];
+            const primaryAuthor = pauta.authorId ? authorsById.get(pauta.authorId) ?? null : null;
+            const coauthors = (Array.isArray(pauta.coauthorIds) ? pauta.coauthorIds : [])
+              .map((cid) => authorsById.get(cid))
+              .filter((a): a is MuseAuthor => Boolean(a));
             const isBusy = isPending && busyId === pauta.id;
 
             return (
@@ -302,6 +583,16 @@ export function PautasManager({ initialPautas, activeProject }: PautasManagerPro
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="border border-indigo-500/40 bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-300">
                       Muse
+                    </span>
+                    <span
+                      className={`border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide inline-flex items-center gap-1 ${
+                        pauta.articleType === "materia_propria"
+                          ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                          : "border-zinc-700 bg-zinc-900 text-zinc-300"
+                      }`}
+                    >
+                      <Newspaper className="h-2.5 w-2.5" />
+                      {pauta.articleType === "materia_propria" ? "Matéria Própria" : "Pauta"}
                     </span>
                     <span className="border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-200">
                       Slot: {SLOT_LABELS[pauta.slot] ?? pauta.slot}
@@ -325,6 +616,53 @@ export function PautasManager({ initialPautas, activeProject }: PautasManagerPro
                     <span>{formatDateTime(pauta.generatedAt)}</span>
                   </div>
                 </div>
+
+                {(primaryAuthor || coauthors.length > 0 || pauta.primarySource || pauta.disclosure) && (
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] border border-zinc-800/80 bg-zinc-950/70 px-2.5 py-1.5">
+                    {primaryAuthor && (
+                      <span className="inline-flex items-center gap-1.5 text-zinc-200 font-semibold">
+                        {primaryAuthor.avatarUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={primaryAuthor.avatarUrl}
+                            alt={primaryAuthor.name}
+                            className="h-4 w-4 rounded-full object-cover border border-zinc-700"
+                          />
+                        ) : (
+                          <Bot className="h-3.5 w-3.5 text-emerald-400" />
+                        )}
+                        <span>{primaryAuthor.byline}</span>
+                      </span>
+                    )}
+                    {coauthors.length > 0 && (
+                      <span className="text-zinc-400">
+                        + {coauthors.map((c) => c.byline).join(", ")}
+                      </span>
+                    )}
+                    {pauta.primarySource && (
+                      <a
+                        href={pauta.primarySource.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-indigo-300 hover:underline"
+                      >
+                        <span>
+                          Fonte primária: {pauta.primarySource.publisher || "Link"}
+                        </span>
+                        <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    )}
+                    {pauta.disclosure && (
+                      <span
+                        title={pauta.disclosure}
+                        className="inline-flex items-center gap-1 text-amber-300/90"
+                      >
+                        <ShieldAlert className="h-3 w-3" />
+                        <span>Disclosure</span>
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 <div className="space-y-1">
                   <Link

@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 import { generateApiKey } from "../src/lib/api-key";
 import type { MuseApiKeyRecord } from "../src/lib/muse/auth";
 import {
+  handleMuseContexto,
   handleMuseHealth,
   handleMuseImport,
   handleMusePatchPauta,
@@ -594,5 +595,175 @@ describe("Integração Muse API (/api/muse/*)", () => {
       repo
     );
     assert.equal(patchConflict.status, 409);
+  });
+
+  it("Seed de autores virtuais roda duas vezes sem duplicar autores", async () => {
+    const repo = createInMemoryMuseRepository();
+
+    const first = await repo.seedAuthors();
+    assert.equal(first.inserted, 3);
+    assert.equal(first.existing, 0);
+    assert.equal(first.total, 3);
+
+    const second = await repo.seedAuthors();
+    assert.equal(second.inserted, 0);
+    assert.equal(second.existing, 3);
+    assert.equal(second.total, 3);
+    assert.equal(repo._authors.size, 3);
+  });
+
+  it("Import v1 antigo (sem author/article_type) continua funcionando normalmente", async () => {
+    const repo = createInMemoryMuseRepository();
+    await repo.seedAuthors();
+
+    const res = await handleMuseImport(
+      makeRequest("https://cms.example.com/api/muse/pautas/import", {
+        method: "POST",
+        token: TEST_TOKEN,
+        idempotencyKey: "2026-12-28-v1-legacy",
+        contentType: "application/json",
+        body: JSON.stringify(buildBatchPayload([buildValidPauta()])),
+      }),
+      repo
+    );
+
+    assert.equal(res.status, 201);
+    const body = await res.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.imported, 1);
+    assert.equal(body.pautas[0].status, "pauta");
+    assert.equal(body.pautas[0].article_type, "pauta");
+    assert.deepEqual(body.warnings, []);
+    const stored = repo._pautas.get("2026-12-27-manha-01");
+    assert.equal(stored?.authorId, null);
+    assert.equal(stored?.articleType, "pauta");
+  });
+
+  it("Import com author.slug válido liga a matéria própria ao autor e herda disclosure padrão", async () => {
+    const repo = createInMemoryMuseRepository();
+    await repo.seedAuthors();
+
+    const payload = buildBatchPayload([
+      buildValidPauta({
+        external_id: "2026-12-28-manha-own-01",
+        dedupe_key: "sha256-own-article-hartmann-01",
+        article_type: "materia_propria",
+        author: { slug: "e-hartmann" },
+        coauthors: [{ slug: "v-mendoza" }],
+        primary_source: {
+          publisher: "FIA.com",
+          url: "https://www.fia.com/news/technical-directive-2026",
+          published_at: "2026-12-28T07:00:00-03:00",
+        },
+        editorial_notes: "Checar diretiva técnica antes da revisão final.",
+      }),
+    ]);
+
+    const res = await handleMuseImport(
+      makeRequest("https://cms.example.com/api/muse/pautas/import", {
+        method: "POST",
+        token: TEST_TOKEN,
+        idempotencyKey: "2026-12-28-own-01",
+        contentType: "application/json",
+        body: JSON.stringify(payload),
+      }),
+      repo
+    );
+
+    assert.equal(res.status, 201);
+    const body = await res.json();
+    assert.equal(body.imported, 1);
+    assert.equal(body.pautas[0].status, "pauta");
+    assert.equal(body.pautas[0].article_type, "materia_propria");
+    assert.equal(body.pautas[0].author_slug, "e-hartmann");
+    assert.deepEqual(body.pautas[0].coauthor_slugs, ["v-mendoza"]);
+    assert.deepEqual(body.warnings, []);
+
+    const stored = repo._pautas.get("2026-12-28-manha-own-01");
+    assert.ok(stored?.authorId);
+    assert.equal(stored?.authorSlug, "e-hartmann");
+    assert.equal(stored?.coauthorIds.length, 1);
+    assert.equal(stored?.primarySource?.publisher, "FIA.com");
+    assert.match(stored?.disclosure ?? "", /E\. HARTMANN/i);
+    assert.equal(stored?.editorialNotes, "Checar diretiva técnica antes da revisão final.");
+  });
+
+  it("Import com author/coauthor slug desconhecido importa sem esse autor e reporta em warnings sem 422", async () => {
+    const repo = createInMemoryMuseRepository();
+    await repo.seedAuthors();
+
+    const payload = buildBatchPayload([
+      buildValidPauta({
+        external_id: "2026-12-28-unknown-author-01",
+        dedupe_key: "sha256-unknown-author-01",
+        article_type: "materia_propria",
+        author: { slug: "autor-inexistente" },
+        coauthors: [{ slug: "h-takahashi" }, { slug: "coautor-fantasma" }],
+      }),
+    ]);
+
+    const res = await handleMuseImport(
+      makeRequest("https://cms.example.com/api/muse/pautas/import", {
+        method: "POST",
+        token: TEST_TOKEN,
+        idempotencyKey: "2026-12-28-unknown-author",
+        contentType: "application/json",
+        body: JSON.stringify(payload),
+      }),
+      repo
+    );
+
+    assert.equal(res.status, 201);
+    const body = await res.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.imported, 1);
+    assert.equal(body.pautas[0].external_id, "2026-12-28-unknown-author-01");
+    assert.equal(body.pautas[0].author_slug, undefined);
+    assert.deepEqual(body.pautas[0].coauthor_slugs, ["h-takahashi"]);
+    assert.equal(body.warnings.length, 2);
+    assert.equal(body.warnings[0].field, "author");
+    assert.equal(body.warnings[0].slug, "autor-inexistente");
+    assert.equal(body.warnings[1].field, "coauthors");
+    assert.equal(body.warnings[1].slug, "coautor-fantasma");
+
+    const stored = repo._pautas.get("2026-12-28-unknown-author-01");
+    assert.equal(stored?.authorId, null);
+    assert.deepEqual(stored?.coauthorSlugs, ["h-takahashi"]);
+  });
+
+  it("GET /api/muse/contexto lista os três autores virtuais ativos com slug, byline, name, role e beats", async () => {
+    const repo = createInMemoryMuseRepository();
+    await repo.seedAuthors();
+
+    const res = await handleMuseContexto(
+      makeRequest("https://cms.example.com/api/muse/contexto", {
+        token: TEST_TOKEN,
+      }),
+      async () => ({
+        ok: true,
+        project: { slug: "strategic-daily", name: "Strategic Daily" },
+        categories: ["bastidores", "mercado", "tecnica"],
+        tags: ["f1"],
+        authors: await repo.listActiveAuthors(),
+        recent_published_posts: [],
+      }),
+      { lookupApiKey: async () => null }
+    );
+
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.authors.length, 3);
+
+    const slugs = body.authors.map((a: { slug: string }) => a.slug);
+    assert.deepEqual(slugs, ["e-hartmann", "h-takahashi", "v-mendoza"]);
+
+    for (const author of body.authors) {
+      assert.ok(author.slug);
+      assert.ok(author.byline);
+      assert.ok(author.name);
+      assert.ok(author.role);
+      assert.ok(Array.isArray(author.beats) && author.beats.length > 0);
+    }
   });
 });

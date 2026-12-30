@@ -8,6 +8,7 @@ export const MUSE_PAUTA_STATUSES = [
   "publicada",
   "descartada",
 ] as const;
+export const MUSE_ARTICLE_TYPES = ["pauta", "materia_propria"] as const;
 export const MUSE_LICENSE_STATUSES = [
   "verificar",
   "livre",
@@ -16,6 +17,7 @@ export const MUSE_LICENSE_STATUSES = [
 
 export type MuseSlot = (typeof MUSE_SLOTS)[number];
 export type MusePautaStatus = (typeof MUSE_PAUTA_STATUSES)[number];
+export type MuseArticleType = (typeof MUSE_ARTICLE_TYPES)[number];
 
 export function isSafeHttpUrl(value: string): boolean {
   try {
@@ -78,6 +80,16 @@ export const museSocialSchema = z.object({
   hashtags: z.array(z.string().trim().min(1).max(100)).max(20).optional(),
 });
 
+export const museAuthorRefSchema = z.object({
+  slug: z.string().trim().min(1, "author.slug não pode ser vazio").max(120),
+});
+
+export const musePrimarySourceSchema = z.object({
+  publisher: z.string().trim().max(200).optional(),
+  url: safeHttpUrlSchema,
+  published_at: isoDateTimeSchema.optional(),
+});
+
 export const musePautaItemSchema = z.object({
   external_id: z.string().trim().min(1, "external_id é obrigatório").max(160),
   priority: z.number().int().min(1).max(100).default(1),
@@ -100,6 +112,13 @@ export const musePautaItemSchema = z.object({
   images: museImagesSchema.default({}),
   social: museSocialSchema.default({}),
   dedupe_key: z.string().trim().min(1, "dedupe_key é obrigatório").max(256),
+  // Campos opcionais v1.1 (matérias próprias & autores virtuais BOTs)
+  article_type: z.enum(MUSE_ARTICLE_TYPES).optional().default("pauta"),
+  author: museAuthorRefSchema.optional(),
+  coauthors: z.array(museAuthorRefSchema).max(10).optional().default([]),
+  primary_source: musePrimarySourceSchema.optional(),
+  disclosure: z.string().trim().max(2000).optional(),
+  editorial_notes: z.string().trim().max(5000).optional(),
 });
 
 export const museImportBatchSchema = z.object({
@@ -133,6 +152,10 @@ export const musePatchPautaSchema = z
     draft_markdown: z.string().max(60_000).optional(),
     images: museImagesSchema.optional(),
     social: museSocialSchema.optional(),
+    article_type: z.enum(MUSE_ARTICLE_TYPES).optional(),
+    primary_source: musePrimarySourceSchema.nullable().optional(),
+    disclosure: z.string().trim().max(2000).optional(),
+    editorial_notes: z.string().trim().max(5000).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: "Informe ao menos um campo atualizável",
