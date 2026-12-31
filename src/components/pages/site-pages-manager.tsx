@@ -8,8 +8,10 @@ import {
   CopyPlus,
   Download,
   ExternalLink,
+  Globe,
   Image as ImageIcon,
   LayoutTemplate,
+  Lock,
   Palette,
   Plus,
   RotateCcw,
@@ -54,6 +56,7 @@ import {
   type ContentMaxWidthKey,
   type HeroActionStyle,
   type ManagedHeroAction,
+  type ManagedPageAccess,
   type ManagedPageAudio,
   type ManagedPageBlock,
   type ManagedPageConfig,
@@ -106,7 +109,9 @@ export function SitePagesManager({
   const [newSlug, setNewSlug] = useState("");
   const [newLabel, setNewLabel] = useState("");
   const [newTitle, setNewTitle] = useState("");
+  const [newAccess, setNewAccess] = useState<ManagedPageAccess>("private");
   const [newStarterId, setNewStarterId] = useState<StarterTemplateId>("blank");
+  const [accessFilter, setAccessFilter] = useState<"all" | ManagedPageAccess>("all");
 
   // Duplicate page drawer
   const [showDuplicateForm, setShowDuplicateForm] = useState(false);
@@ -137,6 +142,9 @@ export function SitePagesManager({
     activePage?.titlePosition ?? "center"
   );
   const [draftPublished, setDraftPublished] = useState(activePage?.published ?? true);
+  const [draftAccess, setDraftAccess] = useState<ManagedPageAccess>(
+    activePage?.access ?? "private"
+  );
   const [draftStyle, setDraftStyle] = useState<ManagedPageStyle>(
     activePage?.style ?? { ...DEFAULT_PAGE_STYLE }
   );
@@ -162,6 +170,7 @@ export function SitePagesManager({
     setDraftShowFooter(page.showFooter ?? true);
     setDraftTitlePosition(page.titlePosition);
     setDraftPublished(page.published);
+    setDraftAccess(page.access ?? "private");
     setDraftStyle({ ...DEFAULT_PAGE_STYLE, ...(page.style ?? {}) });
     setDraftBlocks(Array.isArray(page.blocks) ? page.blocks : []);
     setDraftCustomCode({ ...DEFAULT_CUSTOM_CODE, ...(page.customCode ?? {}) });
@@ -280,6 +289,7 @@ export function SitePagesManager({
         showFooter: draftShowFooter,
         titlePosition: draftTitlePosition,
         published: draftPublished,
+        access: draftAccess,
         template: activePage.template,
         style: draftStyle,
         blocks: draftBlocks,
@@ -295,7 +305,7 @@ export function SitePagesManager({
       setPages(res.pages);
       setFeedback({
         type: "ok",
-        text: `Direção artística da página ${activePage.path} salva e publicada via site-config.`,
+        text: `Página ${activePage.path} salva (${draftAccess === "public" ? "Pública" : "Privada"}) e sincronizada via site-config.`,
       });
     });
   };
@@ -309,6 +319,7 @@ export function SitePagesManager({
         label: newLabel || newSlug,
         title: newTitle || newLabel || newSlug.toUpperCase(),
         showNavbar: true,
+        access: newAccess,
         starterTemplateId: newStarterId,
       });
 
@@ -322,11 +333,12 @@ export function SitePagesManager({
       setNewSlug("");
       setNewLabel("");
       setNewTitle("");
+      setNewAccess("private");
       setNewStarterId("blank");
       selectPage(res.page);
       setFeedback({
         type: "ok",
-        text: `Página estática criada em ${res.page.path} com ${res.page.blocks.length} blocos iniciais.`,
+        text: `Página estática criada em ${res.page.path} (${res.page.access === "public" ? "Pública" : "Privada"}) com ${res.page.blocks.length} blocos iniciais.`,
       });
     });
   };
@@ -389,6 +401,7 @@ export function SitePagesManager({
       showAuthBar: draftShowAuthBar,
       showFooter: draftShowFooter,
       titlePosition: draftTitlePosition,
+      access: draftAccess,
       style: draftStyle,
       blocks: draftBlocks,
       customCode: draftCustomCode,
@@ -421,6 +434,7 @@ export function SitePagesManager({
       if (typeof parsed.showAuthBar === "boolean") setDraftShowAuthBar(parsed.showAuthBar);
       if (typeof parsed.showFooter === "boolean") setDraftShowFooter(parsed.showFooter);
       if (isValidTitlePosition(parsed.titlePosition)) setDraftTitlePosition(parsed.titlePosition);
+      if (parsed.access === "public" || parsed.access === "private") setDraftAccess(parsed.access);
       if (parsed.style) setDraftStyle(sanitizePageStyle(parsed.style, draftStyle));
       if (Array.isArray(parsed.blocks)) setDraftBlocks(sanitizeBlocks(parsed.blocks));
       if (parsed.customCode) setDraftCustomCode(sanitizeCustomCode(parsed.customCode));
@@ -589,7 +603,39 @@ export function SitePagesManager({
             </div>
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] uppercase tracking-wider text-zinc-400">
+                Acesso inicial:
+              </span>
+              <div className="inline-flex border border-zinc-700 bg-zinc-950">
+                <button
+                  type="button"
+                  onClick={() => setNewAccess("private")}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+                    newAccess === "private"
+                      ? "bg-amber-400 text-zinc-950 font-semibold"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  <Lock className="h-3 w-3" />
+                  Privada (Padrão)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNewAccess("public")}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+                    newAccess === "public"
+                      ? "bg-emerald-500 text-zinc-950 font-semibold"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  <Globe className="h-3 w-3" />
+                  Pública
+                </button>
+              </div>
+            </div>
+
             <button
               type="button"
               disabled={isPending || !newSlug.trim()}
@@ -607,46 +653,84 @@ export function SitePagesManager({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Sidebar: Managed Pages */}
         <aside className="lg:col-span-2 space-y-2 border border-zinc-800 bg-zinc-900/40 p-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 px-1">
-            Páginas ({pages.length})
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+              Páginas ({pages.length})
+            </span>
           </div>
-          <div className="space-y-1.5">
-            {pages.map((p) => {
-              const isSelected = p.path === activePage?.path;
-              return (
-                <button
-                  key={p.path}
-                  type="button"
-                  onClick={() => selectPage(p)}
-                  className={`w-full border px-2.5 py-2 text-left transition-colors cursor-pointer ${
-                    isSelected
-                      ? "border-amber-400 bg-amber-400/10 text-zinc-100"
-                      : "border-zinc-800 bg-zinc-950/60 text-zinc-300 hover:border-zinc-600"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="text-xs font-semibold truncate">{p.label}</span>
-                    <span
-                      className={`text-[9px] uppercase px-1 py-0.5 border shrink-0 ${
-                        p.kind === "existing"
-                          ? "border-zinc-700 text-zinc-400"
-                          : "border-amber-400/40 text-amber-300"
-                      }`}
-                    >
-                      {p.kind === "existing" ? "Nativa" : "Nova"}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[10px] text-zinc-400 mt-0.5">
-                    <span className="truncate">{p.path}</span>
-                    {p.blocks.length > 0 && (
-                      <span className="text-[9px] text-amber-300 shrink-0 ml-1">
-                        {p.blocks.length} blk
+          <div className="grid grid-cols-3 gap-1">
+            {(
+              [
+                { id: "all", label: "Todas" },
+                { id: "public", label: "Públicas" },
+                { id: "private", label: "Privadas" },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setAccessFilter(f.id)}
+                className={`border py-1 text-[10px] font-medium transition-colors cursor-pointer ${
+                  accessFilter === f.id
+                    ? "border-amber-400 bg-amber-400/15 text-amber-200"
+                    : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <div className="space-y-1.5 max-h-[75vh] overflow-y-auto pr-0.5">
+            {pages
+              .filter((p) => accessFilter === "all" || p.access === accessFilter)
+              .map((p) => {
+                const isSelected = p.path === activePage?.path;
+                const isPublic = p.access === "public";
+                return (
+                  <button
+                    key={p.path}
+                    type="button"
+                    onClick={() => selectPage(p)}
+                    className={`w-full border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                      isSelected
+                        ? "border-amber-400 bg-amber-400/10 text-zinc-100"
+                        : "border-zinc-800 bg-zinc-950/60 text-zinc-300 hover:border-zinc-600"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-xs font-semibold truncate">{p.label}</span>
+                      <span
+                        title={isPublic ? "Página Pública" : "Página Privada (exige login)"}
+                        className={`inline-flex items-center gap-0.5 text-[9px] uppercase px-1 py-0.5 border shrink-0 ${
+                          isPublic
+                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                            : "border-zinc-700 bg-zinc-900 text-zinc-400"
+                        }`}
+                      >
+                        {isPublic ? (
+                          <Globe className="h-2.5 w-2.5" />
+                        ) : (
+                          <Lock className="h-2.5 w-2.5" />
+                        )}
+                        {isPublic ? "Púb" : "Priv"}
                       </span>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] text-zinc-400 mt-0.5">
+                      <span className="truncate">{p.path}</span>
+                      <span className="flex items-center gap-1 shrink-0 ml-1">
+                        {p.kind === "custom" && (
+                          <span className="text-[9px] text-amber-300">Nova</span>
+                        )}
+                        {p.blocks.length > 0 && (
+                          <span className="text-[9px] text-amber-300">
+                            {p.blocks.length} blk
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
           </div>
         </aside>
 
@@ -763,6 +847,51 @@ export function SitePagesManager({
                   </div>
                 </div>
               )}
+
+              {/* Visibilidade / Controle de Acesso (Pública vs Privada) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border border-zinc-800 bg-zinc-950/80 px-3 py-2">
+                <div className="space-y-0.5">
+                  <div className="text-[11px] font-semibold text-zinc-200 flex items-center gap-1.5">
+                    {draftAccess === "public" ? (
+                      <Globe className="h-3.5 w-3.5 text-emerald-400" />
+                    ) : (
+                      <Lock className="h-3.5 w-3.5 text-amber-400" />
+                    )}
+                    <span>Controle de Acesso da Página</span>
+                  </div>
+                  <p className="text-[10px] text-zinc-400">
+                    {draftAccess === "public"
+                      ? "Qualquer visitante acessa sem precisar fazer login."
+                      : "Exige conta autenticada (redireciona visitantes para /superlicense)."}
+                  </p>
+                </div>
+                <div className="inline-flex border border-zinc-700 bg-zinc-900 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setDraftAccess("public")}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                      draftAccess === "public"
+                        ? "bg-emerald-500 text-zinc-950 font-semibold"
+                        : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <Globe className="h-3 w-3" />
+                    Pública
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDraftAccess("private")}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                      draftAccess === "private"
+                        ? "bg-amber-400 text-zinc-950 font-semibold"
+                        : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <Lock className="h-3 w-3" />
+                    Privada
+                  </button>
+                </div>
+              </div>
 
               {/* Tabs */}
               <div className="grid grid-cols-5 gap-1 border-b border-zinc-800 pb-2">

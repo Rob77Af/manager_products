@@ -13,6 +13,15 @@ export type TitlePosition =
 
 export type ManagedPageKind = "existing" | "custom";
 export type ManagedPageTemplate = "clean-hero" | "editorial";
+export type ManagedPageAccess = "public" | "private";
+
+/** Rotas de autenticação que permanecem sempre públicas para evitar bloqueio de acesso. */
+export const LOCKED_PUBLIC_PATHS = new Set<string>([
+  "/superlicense",
+  "/invite",
+  "/nc/invite",
+  "/auth/confirm",
+]);
 
 export type PageFontId =
   | "Play"
@@ -529,6 +538,7 @@ export interface ManagedPageConfig {
   showFooter: boolean;
   titlePosition: TitlePosition;
   published: boolean;
+  access: ManagedPageAccess;
   template: ManagedPageTemplate;
   style: ManagedPageStyle;
   blocks: ManagedPageBlock[];
@@ -971,112 +981,192 @@ const VALID_BLOCK_TYPES = new Set<ManagedPageBlockType>([
   "component",
 ]);
 
+function createDefaultExistingPage(input: {
+  path: string;
+  label: string;
+  title: string;
+  access: ManagedPageAccess;
+  template?: ManagedPageTemplate;
+  titlePosition?: TitlePosition;
+  showAuthBar?: boolean;
+}): ManagedPageConfig {
+  return {
+    path: input.path,
+    label: input.label,
+    kind: "existing",
+    eyebrow: "",
+    title: input.title,
+    subtitle: "",
+    heroActions: [],
+    backgroundImageUrl: null,
+    showNavbar: true,
+    showAuthBar: input.showAuthBar ?? false,
+    showFooter: true,
+    titlePosition: input.titlePosition ?? "center-left",
+    published: true,
+    access: input.access,
+    template: input.template ?? "editorial",
+    style: { ...DEFAULT_PAGE_STYLE },
+    blocks: [],
+    customCode: { ...DEFAULT_CUSTOM_CODE },
+    audio: { ...DEFAULT_PAGE_AUDIO },
+    updatedAt: "",
+  };
+}
+
 export const DEFAULT_EXISTING_PAGES: ManagedPageConfig[] = [
-  {
+  createDefaultExistingPage({
     path: "/",
     label: "Página Inicial (Home)",
-    kind: "existing",
-    eyebrow: "",
     title: "THE STRATEGIST ONE",
-    subtitle: "",
-    heroActions: [],
-    backgroundImageUrl: null,
-    showNavbar: true,
-    showAuthBar: true,
-    showFooter: true,
-    titlePosition: "center",
-    published: true,
+    access: "public",
     template: "clean-hero",
-    style: { ...DEFAULT_PAGE_STYLE },
-    blocks: [],
-    customCode: { ...DEFAULT_CUSTOM_CODE },
-    audio: { ...DEFAULT_PAGE_AUDIO },
-    updatedAt: "",
-  },
-  {
+    titlePosition: "center",
+    showAuthBar: true,
+  }),
+  createDefaultExistingPage({
+    path: "/f1",
+    label: "F1 Hub / Grid",
+    title: "FORMULA 1 HUB",
+    access: "public",
+    titlePosition: "top-left",
+  }),
+  createDefaultExistingPage({
     path: "/news",
     label: "Paddock News",
-    kind: "existing",
-    eyebrow: "",
     title: "PADDOCK NEWS",
-    subtitle: "",
-    heroActions: [],
-    backgroundImageUrl: null,
-    showNavbar: true,
-    showAuthBar: true,
-    showFooter: true,
+    access: "public",
     titlePosition: "top-left",
-    published: true,
-    template: "editorial",
-    style: { ...DEFAULT_PAGE_STYLE },
-    blocks: [],
-    customCode: { ...DEFAULT_CUSTOM_CODE },
-    audio: { ...DEFAULT_PAGE_AUDIO },
-    updatedAt: "",
-  },
-  {
+    showAuthBar: true,
+  }),
+  createDefaultExistingPage({
+    path: "/terms-conditions",
+    label: "Termos e Condições",
+    title: "TERMOS E CONDIÇÕES",
+    access: "public",
+  }),
+  createDefaultExistingPage({
     path: "/lore",
     label: "Universo TS1 (Lore)",
-    kind: "existing",
-    eyebrow: "",
     title: "UNIVERSO TS1",
-    subtitle: "",
-    heroActions: [],
-    backgroundImageUrl: null,
-    showNavbar: true,
-    showAuthBar: false,
-    showFooter: true,
-    titlePosition: "center-left",
-    published: true,
-    template: "editorial",
-    style: { ...DEFAULT_PAGE_STYLE },
-    blocks: [],
-    customCode: { ...DEFAULT_CUSTOM_CODE },
-    audio: { ...DEFAULT_PAGE_AUDIO },
-    updatedAt: "",
-  },
-  {
+    access: "private",
+  }),
+  createDefaultExistingPage({
     path: "/rules",
     label: "Regulamento (Rules)",
-    kind: "existing",
-    eyebrow: "",
     title: "REGULAMENTO OFICIAL",
-    subtitle: "",
-    heroActions: [],
-    backgroundImageUrl: null,
-    showNavbar: true,
-    showAuthBar: false,
-    showFooter: true,
-    titlePosition: "center-left",
-    published: true,
-    template: "editorial",
-    style: { ...DEFAULT_PAGE_STYLE },
-    blocks: [],
-    customCode: { ...DEFAULT_CUSTOM_CODE },
-    audio: { ...DEFAULT_PAGE_AUDIO },
-    updatedAt: "",
-  },
-  {
+    access: "private",
+  }),
+  createDefaultExistingPage({
     path: "/partners",
     label: "Parceiros (Partners)",
-    kind: "existing",
-    eyebrow: "",
     title: "PARCEIROS",
-    subtitle: "",
-    heroActions: [],
-    backgroundImageUrl: null,
-    showNavbar: true,
-    showAuthBar: false,
-    showFooter: true,
+    access: "private",
     titlePosition: "center",
-    published: true,
-    template: "editorial",
-    style: { ...DEFAULT_PAGE_STYLE },
-    blocks: [],
-    customCode: { ...DEFAULT_CUSTOM_CODE },
-    audio: { ...DEFAULT_PAGE_AUDIO },
-    updatedAt: "",
-  },
+  }),
+  createDefaultExistingPage({
+    path: "/daily",
+    label: "TS1 Daily (Jornal)",
+    title: "TS1 DAILY",
+    access: "private",
+    titlePosition: "top-left",
+  }),
+  createDefaultExistingPage({
+    path: "/schedule",
+    label: "Calendário (Schedule)",
+    title: "CALENDÁRIO DA TEMPORADA",
+    access: "private",
+  }),
+  createDefaultExistingPage({
+    path: "/rankings",
+    label: "Rankings & Classificação",
+    title: "RANKINGS",
+    access: "private",
+  }),
+  createDefaultExistingPage({
+    path: "/positions",
+    label: "Palpites (Positions)",
+    title: "POSITIONS",
+    access: "private",
+  }),
+  createDefaultExistingPage({
+    path: "/war-room",
+    label: "War Room (Mesa Tática)",
+    title: "WAR ROOM",
+    access: "private",
+  }),
+  createDefaultExistingPage({
+    path: "/pitwall-nocturne",
+    label: "Pitwall Nocturne",
+    title: "PITWALL NOCTURNE",
+    access: "private",
+  }),
+  createDefaultExistingPage({
+    path: "/telemetry",
+    label: "Telemetria",
+    title: "TELEMETRIA",
+    access: "private",
+  }),
+  createDefaultExistingPage({
+    path: "/stewards",
+    label: "Stewards (Comissários)",
+    title: "STEWARDS",
+    access: "private",
+  }),
+  createDefaultExistingPage({
+    path: "/headquarters",
+    label: "Headquarters (QG)",
+    title: "HEADQUARTERS",
+    access: "private",
+  }),
+  createDefaultExistingPage({
+    path: "/crew",
+    label: "Paddock Crew (Equipes)",
+    title: "PADDOCK CREW",
+    access: "private",
+  }),
+  createDefaultExistingPage({
+    path: "/orders",
+    label: "Ordens de Equipe (Orders)",
+    title: "TEAM ORDERS",
+    access: "private",
+  }),
+  createDefaultExistingPage({
+    path: "/podium",
+    label: "Pódio (Podium)",
+    title: "PODIUM",
+    access: "private",
+  }),
+  createDefaultExistingPage({
+    path: "/night-lab",
+    label: "Night Lab",
+    title: "NIGHT LAB",
+    access: "private",
+  }),
+  createDefaultExistingPage({
+    path: "/c",
+    label: "Comunidades (Paddock Clubs)",
+    title: "COMUNIDADES",
+    access: "private",
+  }),
+  createDefaultExistingPage({
+    path: "/f1-results",
+    label: "Resultados F1",
+    title: "RESULTADOS OFICIAIS F1",
+    access: "private",
+  }),
+  createDefaultExistingPage({
+    path: "/assets",
+    label: "Assets & Garagem",
+    title: "ASSETS",
+    access: "private",
+  }),
+  createDefaultExistingPage({
+    path: "/admin",
+    label: "Painel Admin",
+    title: "ADMIN",
+    access: "private",
+  }),
 ];
 
 const EXISTING_PAGE_PATHS = new Set(DEFAULT_EXISTING_PAGES.map((p) => p.path));
@@ -1815,6 +1905,7 @@ export function sanitizeManagedPageConfig(
       showFooter: true,
       titlePosition: "center" as TitlePosition,
       published: true,
+      access: (LOCKED_PUBLIC_PATHS.has(path) ? "public" : "private") as ManagedPageAccess,
       template: "clean-hero" as ManagedPageTemplate,
       style: { ...DEFAULT_PAGE_STYLE },
       blocks: [],
@@ -1863,6 +1954,11 @@ export function sanitizeManagedPageConfig(
       ? obj.titlePosition
       : base.titlePosition,
     published: typeof obj.published === "boolean" ? obj.published : base.published,
+    access: LOCKED_PUBLIC_PATHS.has(path)
+      ? "public"
+      : obj.access === "public" || obj.access === "private"
+        ? obj.access
+        : base.access,
     template:
       obj.template === "editorial" || obj.template === "clean-hero"
         ? obj.template

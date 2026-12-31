@@ -13,6 +13,7 @@ import {
   normalizeCustomPagePath,
   sanitizeManagedPageConfig,
   type ManagedHeroAction,
+  type ManagedPageAccess,
   type ManagedPageAudio,
   type ManagedPageBlock,
   type ManagedPageConfig,
@@ -37,6 +38,7 @@ export async function saveSitePageConfigAction(input: {
   showFooter?: boolean;
   titlePosition: TitlePosition;
   published?: boolean;
+  access?: ManagedPageAccess;
   template?: ManagedPageTemplate;
   style?: Partial<ManagedPageStyle>;
   blocks?: ManagedPageBlock[];
@@ -102,6 +104,10 @@ export async function saveSitePageConfigAction(input: {
         typeof input.published === "boolean"
           ? input.published
           : existing?.published ?? true,
+      access:
+        input.access === "public" || input.access === "private"
+          ? input.access
+          : existing?.access ?? "private",
       template: input.template ?? existing?.template ?? "clean-hero",
       style: input.style ? { ...existing?.style, ...input.style } : existing?.style,
       blocks: input.blocks !== undefined ? input.blocks : existing?.blocks ?? [],
@@ -150,6 +156,7 @@ export async function saveSitePageConfigAction(input: {
     status: "ok",
     payload: {
       path: nextPage.path,
+      access: nextPage.access,
       showNavbar: nextPage.showNavbar,
       titlePosition: nextPage.titlePosition,
       headingFont: nextPage.style.headingFont,
@@ -172,6 +179,7 @@ export async function createCustomSitePageAction(input: {
   backgroundImageUrl?: string | null;
   showNavbar?: boolean;
   titlePosition?: TitlePosition;
+  access?: ManagedPageAccess;
   template?: ManagedPageTemplate;
   starterTemplateId?: StarterTemplateId;
 }) {
@@ -235,6 +243,7 @@ export async function createCustomSitePageAction(input: {
     showFooter: true,
     titlePosition: input.titlePosition ?? starter.titlePosition,
     published: true,
+    access: input.access ?? "private",
     template: input.template ?? starter.template,
     style: { ...DEFAULT_PAGE_STYLE, ...starter.style },
     blocks: starter.blocks.map((b, idx) => ({
@@ -269,6 +278,7 @@ export async function createCustomSitePageAction(input: {
     status: "ok",
     payload: {
       path: created.path,
+      access: created.access,
       template: created.template,
       starterTemplateId: starter.id,
     },
@@ -331,6 +341,7 @@ export async function duplicateSitePageAction(input: {
     label: input.newLabel?.trim() || `${source.label} (Cópia)`,
     showAuthBar: false,
     published: true,
+    access: "private",
     blocks: source.blocks.map((b, idx) => ({
       ...b,
       id: `blk_${Date.now().toString(36)}_${idx}`,
