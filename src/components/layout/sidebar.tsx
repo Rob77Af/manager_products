@@ -24,6 +24,7 @@ import {
   Newspaper,
   Clapperboard,
   Bot,
+  BookOpen,
   LayoutTemplate,
   Megaphone,
 } from "lucide-react";
@@ -68,6 +69,7 @@ const appNavItems: NavItem[] = [
   { href: "/agenda", label: "Agenda", icon: CalendarDays },
   { href: "/projects", label: "Projetos", icon: FolderKanban },
   { href: "/ai-chat", label: "Modelos IA (Free)", icon: Bot },
+  { href: "/tutoriais", label: "Tutoriais", icon: BookOpen },
 ];
 
 const projectNavGroups: NavGroup[] = [
@@ -285,7 +287,10 @@ export function Sidebar({ projects, activeProjectId }: SidebarProps) {
             )}
 
             {appNavItems.map((item) => {
-              const active = pathname === item.href;
+              const active =
+                item.href === "/"
+                  ? pathname === "/"
+                  : pathname === item.href || pathname.startsWith(`${item.href}/`);
               const Icon = item.icon;
               const labelText =
                 item.href === "/projects" ? `${item.label} (${projects.length})` : item.label;
